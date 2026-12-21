@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>mini surviv.io</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0e1116;font-family:'Segoe UI',sans-serif}
+  canvas{display:block}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(8,10,14,.88);color:#fff;z-index:10;text-align:center}
+  .overlay h1{font-size:52px;margin-bottom:16px;color:#ffd166;text-shadow:0 0 24px #ffd16677}
+  .overlay h1.lose{color:#ff5566;text-shadow:0 0 24px #ff556677}
+  .overlay input{padding:12px 16px;font-size:18px;border-radius:8px;border:2px solid #ffd166;background:#161b24;color:#fff;outline:none;width:260px;text-align:center;margin-bottom:16px}
+  .overlay button{padding:12px 44px;font-size:20px;border:none;border-radius:8px;cursor:pointer;background:#ffd166;color:#14181f;font-weight:bold;transition:.15s}
+  .overlay button:hover{transform:scale(1.06)}
+  .overlay p{color:#8a93a5;margin-top:20px;font-size:14px;line-height:1.8}
+  #deathScreen,#winScreen{display:none}
+  #rankText{font-size:24px;color:#7de0ff;margin-bottom:20px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="overlay" id="startScreen">
+  <h1>mini surviv.io</h1>
+  <input id="nameInput" maxlength="12" value="Player" placeholder="닉네임">
+  <button id="playBtn">전투 시작</button>
+  <p>
+    WASD 이동 | 마우스 조준·사격 | R 재장전 | 1/2 무기 교체 | E 지상 무기 줍기<br>
+    H 붕대(+20) | G 응급처치(+50) | F 차량 승/하차 | X 수류탄<br>
+    파란 구역 밖은 독 데미지! 마지막 생존자가 되어보세요.
+  </p>
+</div>
+
+<div class="overlay" id="deathScreen">
+  <h1 class="lose">처형됨</h1>
+  <div id="rankText"></div>
+  <button id="retryBtn">다시하기</button>
+</div>
+
+<div class="overlay" id="winScreen">
+  <h1>치킨 dinners!<br>WINNER WINNER</h1>
+  <div id="winText" style="color:#7de0ff;font-size:22px;margin-bottom:20px"></div>
+  <button id="retryBtn2">다시하기</button>
+</div>
+
+<script>
+"use strict";
+// ================= 기본 설정 =================
+const WORLD = 2600;
+const BOT_COUNT = 15;
+const PLAYER_R = 14;
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize(){ W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+addEventListener('resize', resize); resize();
+
+const rand = (a,b)=>a+Math.random()*(b-a);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const dist = (x1,y1,x2,y2)=>Math.hypot(x2-x1,y2-y1);
+const pick = arr=>arr[Math.floor(Math.random()*arr.length)];
+
+// ================= 무기 정의 =================
+const WEAPONS = {
+  pistol : {name:'권총',  dmg:15, rate:0.35, speed:850, spread:0.045, mag:8,  reload:1.3, pellets:1, color:'#aaa'},
+  smg    : {name:'SMG',   dmg:7,  rate:0.09, speed:760, spread:0.10,  mag:30, reload:1.7, pellets:1, color:'#6cf'},
+  shotgun: {name:'샷건',  dmg:9,  rate:0.85, speed:700, spread:0.30,  mag:4,  reload:2.2, pellets:6, color:'#fa5'},
+  rifle  : {name:'소총',  dmg:24, rate:0.22, speed:1050,spread:0.02,  mag:20, reload:2.0, pellets:1, color:'#f66'},
+};
+const WEAPON_KEYS = Object.keys(WEAPONS);
+
+function makeWeapon(type){
+  return { type, mag: WEAPONS[type].mag, cooldown: 0, reloading: 0 };
+}
+
+// ================= 상태 =================
+let entities=[], bullets=[], obstacles={walls:[],crates:[],bushes:[]}, loots=[], killFeed=[];
+let strikes=[];   // 폭격 경보 목록
+let player=null, running=false, lastT=0, elapsed=0;
+let mouse={x:0,y:0,down:false};
+const keys={};
+let cam={x:0,y:0};
+let zone={cx:WORLD/2, cy:WORLD/2, r:WORLD*0.72, state:'wait', timer:12, phase:0,
+          fromR:0,fromX:0,fromY:0,toR:0,toX:0,toY:0,shrinkT:0};
+const PHASES=[ // {wait, shrink, dps}
+  {wait:18, shrink:18, dps:1},
+  {wait:15, shrink:15, dps:2},
+  {wait:13, shrink:13, dps:4},
+  {wait:12, shrink:12, dps:7},
+  {wait:10, shrink:10, dps:10},
+  {wait:8,  shrink:8,  dps:15},
+];
+const BOT_NAMES=['RedOctagon','skyrats','Corlist','M870','Haymaker','G19','PM-2','MP5','M1014','SV98','Butcher','Frosty','Lil_Kris','Vikendi','Cherry'];
+
+// ================= 생성 =================
+function rectsOverlapFree(x,y,w,h,pad){
+  for(const o of obstacles.walls)
+    if(x<o.x+o.w+pad && x+w>o.x-pad && y<o.y+o.h+pad && y+h>o.y-pad) return false;
+  for(const c of obstacles.crates)
+    if(x<c.x+c.s+pad && x+w>c.x-pad && y<c.y+c.s+pad && y+h>c.y-pad) return false;
+  return true;
+}
+
+function genWorld(){
+  obstacles={walls:[],crates:[],bushes:[]};
+  loots=[];
+  // 벽
+  for(let i=0;i<45;i++){
+    for(let t=0;t<30;t++){
+      const w=rand(60,220), h=rand(20,60), x=rand(100,WORLD-100-w), y=rand(100,WORLD-100-h);
+      if(Math.abs(x+w/2-WORLD/2)<250 && Math.abs(y+h/2-WORLD/2)<250) continue; // 스폰 중앙 비움
+      if(rectsOverlapFree(x,y,w,h,60)){ obstacles.walls.push({x,y,w,h}); break; }
+    }
+  }
+  // 상자
+  for(let i=0;i<70;i++){
+    const x=rand(80,WORLD-120), y=rand(80,WORLD-120), s=36;
+    if(rectsOverlapFree(x,y,s,s,50)) obstacles.crates.push({x,y,s,hp:40});
+  }
+  // 부풀
+  for(let i=0;i<90;i++) obstacles.bushes.push({x:rand(60,WORLD-60), y:rand(60,WORLD-60), r:rand(26,40)});
+
+  // 지상 전리품 산포
+  for(let i=0;i<70;i++){
+    const x=rand(80,WORLD-80), y=rand(80,WORLD-80);
+    spawnLoot(x,y);
+  }
+}
+
+function spawnLoot(x,y,forcedType){
+  let type=forcedType;
+  if(!type){
+    const r=Math.random();
+    type = r<0.3?'weapon' : r<0.6?'ammo' : r<0.85?'bandage':'medkit';
+  }
+  const l={x,y,type};
+  if(type==='weapon') l.weapon=pick(WEAPON_KEYS);
+  if(type==='ammo') l.amount=30;
+  loots.push(l);
+}
+
+function makeEntity(name,isBot){
+  let x,y;
+  do{ x=rand(200,WORLD-200); y=rand(200,WORLD-200); }
+  while(Math.hypot(x-WORLD/2,y-WORLD/2)<150 || nearObstacle(x,y,30));
+  const e={
+    name, isBot, x, y, angle:rand(0,6.28), hp:100,
+    weapons:[makeWeapon(isBot?pick(WEAPON_KEYS):'pistol'), null],
+    slot:0, ammo:isBot?Infinity:45, bands:1, medkits:0,
+    dead:false, kills:0, flashT:0,
+    ai:isBot?{state:'wander', target:{x:rand(200,WORLD-200),y:rand(200,WORLD-200)},
+              strafe:1, strafeT:rand(1,3), error:rand(0.02,0.12), reaction:0}:null,
+  };
+  if(isBot && Math.random()<0.6) e.weapons[1]=makeWeapon(pick(WEAPON_KEYS));
+  if(isBot && Math.random()<0.5) e.bands=Math.floor(rand(1,3));
+  return e;
+}
+
+function nearObstacle(x,y,pad){
+  for(const o of obstacles.walls) if(x>o.x-pad&&x<o.x+o.w+pad&&y>o.y-pad&&y<o.y+o.h+pad) return true;
+  for(const c of obstacles.crates) if(x>c.x-pad&&x<c.x+c.s+pad&&y>c.y-pad&&y<c.y+c.s+pad) return true;
+  return false;
+}
+
+function inBush(e){
+  for(const b of obstacles.bushes) if(dist(e.x,e.y,b.x,b.y)<b.r) return true;
+  return false;
+}
+
+// ================= 충돌 =================
+function moveCollide(e,dx,dy){
+  e.x+=dx; e.y+=dy;
+  e.x=clamp(e.x,PLAYER_R,WORLD-PLAYER_R);
+  e.y=clamp(e.y,PLAYER_R,WORLD-PLAYER_R);
+  const all=[...obstacles.walls.map(w=>({x:w.x,y:w.y,w:w.w,h:w.h})),
+             ...obstacles.crates.map(c=>({x:c.x,y:c.y,w:c.s,h:c.s}))];
+  for(const r of all){
+    const cx=clamp(e.x,r.x,r.x+r.w), cy=clamp(e.y,r.y,r.y+r.h);
+    let dx2=e.x-cx, dy2=e.y-cy, d2=dx2*dx2+dy2*dy2;
+    if(d2 < PLAYER_R*PLAYER_R){
+      if(d2===0){ // 중심이 사각형 안: 최소 축으로 밀냄
+        const l=e.x-r.x, rt=r.x+r.w-e.x, t=e.y-r.y, b=r.y+r.h-e.y;
+        const m=Math.min(l,rt,t,b);
+        if(m===l) e.x=r.x-PLAYER_R; else if(m===rt) e.x=r.x+r.w+PLAYER_R;
+        else if(m===t) e.y=r.y-PLAYER_R; else e.y=r.y+r.h+PLAYER_R;
+      }else{
+        const d=Math.sqrt(d2), p=(PLAYER_R-d)/d;
+        e.x+=dx2*p; e.y+=dy2*p;
+      }
+    }
+  }
+}
+
+function pointBlocked(x,y){
+  for(const o of obstacles.walls) if(x>o.x&&x<o.x+o.w&&y>o.y&&y<o.y+o.h) return true;
+  for(const c of obstacles.crates) if(x>c.x&&x<c.x+c.s&&y>c.y&&y<c.y+c.s) return true;
+  return false;
+}
+
+function hasLOS(x1,y1,x2,y2){
+  const d=dist(x1,y1,x2,y2), steps=Math.ceil(d/22);
+  for(let i=1;i<steps;i++){
+    const t=i/steps;
+    if(pointBlocked(x1+(x2-x1)*t, y1+(y2-y1)*t)) return false;
+  }
+  return true;
+}
+
+// ================= 무기 처리 =================
+function currentWeapon(e){ return e.weapons[e.slot]; }
+
+function tryFire(e){
+  const w=currentWeapon(e); if(!w||w.reloading>0||w.cooldown>0) return;
+  const def=WEAPONS[w.type];
+  if(w.mag<=0){ startReload(e); return; }
+  w.mag--; w.cooldown=def.rate; e.flashT=0.06;
+  for(let i=0;i<def.pellets;i++){
+    const a=e.angle+rand(-def.spread,def.spread);
+    bullets.push({x:e.x+Math.cos(e.angle)*(PLAYER_R+4), y:e.y+Math.sin(e.angle)*(PLAYER_R+4),
+                  vx:Math.cos(a)*def.speed, vy:Math.sin(a)*def.speed,
+                  dmg:def.dmg, owner:e, life:1.2});
+  }
+  if(w.mag<=0) startReload(e);
+}
+
+function startReload(e){
+  const w=currentWeapon(e); if(!w) return;
+  const def=WEAPONS[w.type];
+  if(w.mag>=def.mag) return;
+  if(e.ammo<=0 && e.ammo!==Infinity) return;
+  w.reloading=def.reload;
+}
+
+function finishReload(e){
+  const w=currentWeapon(e); const def=WEAPONS[w.type];
+  const need=def.mag-w.mag;
+  const take=e.ammo===Infinity?need:Math.min(need,e.ammo);
+  w.mag+=take;
+  if(e.ammo!==Infinity) e.ammo-=take;
+}
+
+function switchWeapon(e,i){
+  if(i!==e.slot && e.weapons[i]){ e.slot=i; const w=currentWeapon(e); w.cooldown=0.2; w.reloading=0; }
+}
+
+function pickupWeapon(e,l){
+  const old=e.weapons[e.slot];
+  if(old) loots.push({x:e.x,y:e.y,type:'weapon',weapon:old.type});
+  e.weapons[e.slot]=makeWeapon(l.weapon);
+  loots.splice(loots.indexOf(l),1);
+}
+
+function tryLoot(e){
+  for(let i=loots.length-1;i>=0;i--){
+    const l=loots[i];
+    if(dist(e.x,e.y,l.x,l.y)>34) continue;
+    if(l.type==='ammo'){ e.ammo = e.ammo===Infinity?Infinity:e.ammo+l.amount; loots.splice(i,1); }
+    else if(l.type==='bandage'){ e.bands++; loots.splice(i,1); }
+    else if(l.type==='medkit'){ e.medkits++; loots.splice(i,1); }
+    else if(l.type==='weapon'){
+      if(!e.weapons[e.slot]) pickupWeapon(e,l);
+      else if(e.isBot){ // 봇: 더 좋은 무기면 교체
+        if(WEAPONS[l.weapon].dmg > WEAPONS[e.weapons[e.slot].type].dmg) pickupWeapon(e,l);
+      }
+    }
+  }
+}
+
+function useHeal(e,kind){
+  if(e.hp>=100) return;
+  if(kind==='band' && e.bands>0){ e.bands--; e.hp=Math.min(100,e.hp+20); }
+  if(kind==='med' && e.medkits>0){ e.medkits--; e.hp=Math.min(100,e.hp+50); }
+}
+
+// ================= 데미지/사망 =================
+function damage(target,amount,attacker){
+  if(target.dead) return;
+  target.hp-=amount;
+  if(target.hp<=0){
+    target.dead=true;
+    if(attacker===target) attacker=null; // 자폭은 처치로 치지 않음
+    if(attacker) attacker.kills++;
+    addKill(attacker ? `${attacker.name} 이(가) ${target.name} 을(를) 처치` : `${target.name} 이(가) 폭발에 사망`);
+    // 전리품 드랍
+    for(const w of target.weapons) if(w) loots.push({x:target.x+rand(-15,15),y:target.y+rand(-15,15),type:'weapon',weapon:w.type});
+    loots.push({x:target.x+rand(-20,20),y:target.y+rand(-20,20),type:'ammo',amount:30});
+    if(Math.random()<0.4) loots.push({x:target.x,y:target.y,type:'bandage'});
+    checkEnd();
+  }
+}
+
+function addKill(msg){ killFeed.push({msg,t:5}); if(killFeed.length>5) killFeed.shift(); }
+
+function checkEnd(){
+  if(!running) return;
+  const alive=entities.filter(e=>!e.dead);
+  if(player.dead){
+    running=false;
+    document.getElementById('rankText').textContent=`#${alive.length+1}위 / ${entities.length}명 — 처치 수: ${player.kills}`;
+    document.getElementById('deathScreen').style.display='flex';
+  }else if(alive.length===1 && alive[0]===player){
+    running=false;
+    document.getElementById('winText').textContent=`생존 1위! 처치 수: ${player.kills}`;
+    document.getElementById('winScreen').style.display='flex';
+  }
+}
+
+// ================= 봇 AI =================
+function botUpdate(e,dt){
+  const ai=e.ai;
+  const enemies=entities.filter(o=>o!==e&&!o.dead);
+
+  // 목표 탐색
+  let target=null, bestD=420;
+  for(const o of enemies){
+    const d=dist(e.x,e.y,o.x,o.y);
+    if(d<bestD && hasLOS(e.x,e.y,o.x,o.y)){
+      if(inBush(o) && d>170) continue; // 부풀속 적 없음
+      bestD=d; target=o;
+    }
+  }
+
+  const outsideZone = dist(e.x,e.y,zone.cx,zone.cy) > zone.r-60;
+
+  if(outsideZone){
+    ai.state='flee';
+    e.angle=Math.atan2(zone.cy-e.y,zone.cx-e.x);
+    moveCollide(e,Math.cos(e.angle)*150*dt,Math.sin(e.angle)*150*dt);
+    return;
+  }
+
+  if(target){
+    ai.state='fight';
+    const def=WEAPONS[currentWeapon(e).type];
+    const ideal={pistol:220,smg:260,shotgun:140,rifle:400}[e.weapons[e.slot].type];
+    e.angle=Math.atan2(target.y-e.y,target.x-e.x)+rand(-ai.error,ai.error);
+    ai.strafeT-=dt;
+    if(ai.strafeT<=0){ ai.strafe*=-1; ai.strafeT=rand(0.8,2.2); }
+    const moveA=e.angle+Math.PI/2*ai.strafe;
+    let mvx=Math.cos(moveA), mvy=Math.sin(moveA);
+    if(bestD>ideal+60){ mvx+=Math.cos(e.angle); mvy+=Math.sin(e.angle); }
+    if(bestD<ideal-60){ mvx-=Math.cos(e.angle); mvy-=Math.sin(e.angle); }
+    const m=Math.hypot(mvx,mvy)||1;
+    moveCollide(e,mvx/m*140*dt,mvy/m*140*dt);
+    if(currentWeapon(e).mag>0 || currentWeapon(e).reloading<=0){
+      if(dist(e.x,e.y,target.x,target.y)<500) tryFire(e);
+    }
+    if(e.hp<40 && e.bands>0) useHeal(e,'band');
+    if(e.hp<25 && e.medkits>0) useHeal(e,'med');
+  }else{
+    // 순찰: 전리품 우선, 아니면 랜덤 지점
+    ai.reaction-=dt;
+    if(ai.reaction<=0 || dist(e.x,e.y,ai.target.x,ai.target.y)<50){
+      let nl=null, nd=600;
+      for(const l of loots){
+        const d=dist(e.x,e.y,l.x,l.y);
+        if(d<nd && hasLOS(e.x,e.y,l.x,l.y)){ nd=d; nl=l; }
+      }
+      if(nl) ai.target={x:nl.x,y:nl.y};
+      else { ai.target={x:rand(200,WORLD-200),y:rand(200,WORLD-200)}; ai.reaction=rand(2,5); }
+    }
+    const a=Math.atan2(ai.target.y-e.y,ai.target.x-e.x);
+    e.angle=a;
+    moveCollide(e,Math.cos(a)*130*dt,Math.sin(a)*130*dt);
+    if(e.hp<50 && e.bands>0) useHeal(e,'band');
+  }
+}
+
+// ================= 존(독 지역) =================
+function updateZone(dt){
+  zone.timer-=dt;
+  if(zone.state==='wait'){
+    if(zone.timer<=0 && zone.phase<PHASES.length){
+      const p=PHASES[zone.phase];
+      const newR=Math.max(120,zone.r*0.62);
+      const maxOff=Math.max(0,zone.r-newR);
+      const a=rand(0,6.28), off=rand(0,maxOff*0.7);
+      zone.fromR=zone.r; zone.fromX=zone.cx; zone.fromY=zone.cy;
+      zone.toR=newR; zone.toX=zone.cx+Math.cos(a)*off; zone.toY=zone.cy+Math.sin(a)*off;
+      zone.state='shrink'; zone.shrinkT=p.shrink; zone.timer=p.shrink; zone.dps=p.dps;
+    }
+  }else{
+    const p=PHASES[zone.phase];
+    const t=1-clamp(zone.timer/p.shrink,0,1);
+    zone.r=zone.fromR+(zone.toR-zone.fromR)*t;
+    zone.cx=zone.fromX+(zone.toX-zone.fromX)*t;
+    zone.cy=zone.fromY+(zone.toY-zone.fromY)*t;
+        if(zone.timer<=0){
+      zone.state='wait';
+      zone.phase++;
+      zone.timer = zone.phase<PHASES.length ? PHASES[zone.phase].wait : 99999;
+    }
+  }
+  // 존 밖 독 데미지
+  for(const e of entities){
+    if(e.dead) continue;
+    if(dist(e.x,e.y,zone.cx,zone.cy) > zone.r){
+      e.hp -= (zone.dps||0)*dt;
+      if(e.hp<=0){
+        e.dead=true;
+        addKill(`${e.name} 이(가) 독에 사망`);
+        checkEnd();
+      }
+    }
+  }
+}
+
+// ================= 확장: 차량 / 수류탄 / 공중폭격 =================
+let vehicles=[], grenades=[], flashes=[];
+let strikeTimer=20;
+
+const VEHICLES={
+  mtb : {name:'MTB',  hp:80,  speed:280, turn:3.4, w:40, h:18, color:'#9aa0aa'},
+  jeep: {name:'지프', hp:220, speed:220, turn:2.4, w:58, h:30, color:'#4a7a4a'},
+};
+
+function makeVehicle(type,x,y){
+  return {type,x,y,angle:rand(0,6.28),hp:VEHICLES[type].hp,dead:false,driver:null,speed:0,lastHit:null};
+}
+function spawnVehicles(){
+  for(let i=0;i<7;i++){
+    const x=rand(250,WORLD-250), y=rand(250,WORLD-250);
+    if(nearObstacle(x,y,70)) continue;
+    vehicles.push(makeVehicle(Math.random()<0.55?'mtb':'jeep',x,y));
+  }
+}
+
+function explode(x,y,r,dmg,attacker){
+  for(const e of entities){
+    if(e.dead) continue;
+    const d=dist(x,y,e.x,e.y);
+    if(d<r) damage(e, dmg*(1-d/r*0.55), attacker);
+  }
+  for(let i=obstacles.crates.length-1;i>=0;i--){
+    const c=obstacles.crates[i];
+    if(dist(x,y,c.x+c.s/2,c.y+c.s/2)<r+15) destroyCrate(c);
+  }
+  flashes.push({x,y,r,t:0.35});
+}
+
+function destroyVehicle(v){
+  if(v.dead) return;
+  v.dead=true;
+  const drv=v.driver;
+  if(drv){ drv.driver=null; drv.x=v.x+rand(-30,30); drv.y=v.y+rand(-30,30); }
+  explode(v.x,v.y,110,45, v.lastHit||drv);
+  spawnLoot(v.x+rand(-20,20), v.y+rand(-20,20), 'ammo');
+  if(Math.random()<0.5) spawnLoot(v.x, v.y, 'bandage');
+}
+
+function updateVehicles(dt){
+  for(const v of vehicles){
+    if(v.dead) continue;
+    const d=VEHICLES[v.type];
+    if(v.driver && !v.driver.dead){
+      let acc=0, turn=0;
+      if(keys['w']||keys['arrowup']) acc=1; else if(keys['s']||keys['arrowdown']) acc=-0.6;
+      if(keys['a']||keys['arrowleft']) turn=-1;
+      if(keys['d']||keys['arrowright']) turn=1;
+      v.angle += turn*d.turn*dt*(acc!==0?1:0.7);
+      const sp=acc*d.speed;
+      v.speed=sp;
+      const vr=d.w*0.36;
+      let px=clamp(v.x+Math.cos(v.angle)*sp*dt, vr, WORLD-vr);
+      let py=clamp(v.y+Math.sin(v.angle)*sp*dt, vr, WORLD-vr);
+      const solids=[...obstacles.walls, ...obstacles.crates];
+      for(const o of solids){
+        const rw=o.w!==undefined?o.w:o.s, rh=o.h!==undefined?o.h:o.s;
+        const cx=clamp(px,o.x,o.x+rw), cy=clamp(py,o.y,o.y+rh);
+        const dx=px-cx, dy=py-cy, dd=dx*dx+dy*dy;
+        if(dd<vr*vr && dd>0){ const p=(vr-Math.sqrt(dd))/Math.sqrt(dd); px+=dx*p; py+=dy*p; }
+        else if(dd===0){ px=o.x-vr; }
+      }
+      v.x=px; v.y=py;
+      // 질주하며 적 들이받기
+      if(Math.abs(sp)>110){
+        for(const e of entities){
+          if(e.dead||e===v.driver||elapsed-(e.ramT??-9)<0.8) continue;
+          if(dist(v.x,v.y,e.x,e.y)<d.w*0.5+PLAYER_R){
+            e.ramT=elapsed;
+            damage(e,28,v.driver);
+            v.hp-=12;
+          }
+        }
+      }
+      v.driver.x=v.x; v.driver.y=v.y; v.driver.angle=v.angle;
+      if(v.hp<=0) destroyVehicle(v);
+    }
+  }
+}
+
+function drawVehicles(){
+  for(const v of vehicles){
+    if(v.dead) continue;
+    const d=VEHICLES[v.type];
+    ctx.save(); ctx.translate(v.x,v.y); ctx.rotate(v.angle);
+    ctx.fillStyle='#111';
+    ctx.fillRect(-d.w/2+3,-d.h/2-3,11,5); ctx.fillRect(-d.w/2+3,d.h/2-2,11,5);
+    ctx.fillStyle=d.color; ctx.fillRect(-d.w/2,-d.h/2,d.w,d.h);
+    ctx.fillStyle='#00000033'; ctx.fillRect(d.w/2-12,-d.h/2+3,9,d.h-6);
+    ctx.restore();
+    if(v.hp<d.hp){
+      ctx.fillStyle='#00000066'; ctx.fillRect(v.x-22,v.y-d.h-4,44,5);
+      ctx.fillStyle='#ffd166'; ctx.fillRect(v.x-22,v.y-d.h-4,44*clamp(v.hp,0,d.hp)/d.hp,5);
+    }
+  }
+}
+
+function throwGrenade(){
+  if(!player || player.dead || player.driver) return;
+  const a=player.angle;
+  grenades.push({x:player.x+Math.cos(a)*22, y:player.y+Math.sin(a)*22,
+                 vx:Math.cos(a)*430, vy:Math.sin(a)*430, t:1.8, owner:player});
+}
+function updateGrenades(dt){
+  for(let i=grenades.length-1;i>=0;i--){
+    const g=grenades[i];
+    g.x+=g.vx*dt; g.y+=g.vy*dt;
+    const f=Math.pow(0.35,dt); g.vx*=f; g.vy*=f; // 마찰
+    g.t-=dt;
+    if(g.t<=0 || pointBlocked(g.x,g.y)){
+      explode(g.x,g.y,95,60,g.owner);
+      grenades.splice(i,1);
+    }
+  }
+}
+
+function updateStrikes(dt){
+  strikeTimer-=dt;
+  if(strikeTimer<=0){
+    strikeTimer=rand(30,50);
+    const a=rand(0,6.28), r=rand(0,zone.r*0.8);
+    strikes.push({x:zone.cx+Math.cos(a)*r, y:zone.cy+Math.sin(a)*r, r:160, t:3.5, done:false});
+    addKill('공중 폭격 경보 발동!');
+  }
+  for(let i=strikes.length-1;i>=0;i--){
+    const s=strikes[i];
+    s.t-=dt;
+    if(s.t<=0 && !s.done){
+      s.done=true;
+      explode(s.x,s.y,s.r,80, null);
+      strikes.splice(i,1);
+    }
+  }
+}
+
+function drawEffects(){
+  // 폭격 경보 원
+  for(const s of strikes){
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,6.28);
+    ctx.fillStyle='rgba(255,80,80,0.12)'; ctx.fill();
+    ctx.strokeStyle=`rgba(255,80,80,${0.5+0.5*Math.sin(elapsed*10)})`;
+    ctx.lineWidth=3; ctx.stroke();
+  }
+  // 수류탄
+  for(const g of grenades){
+    ctx.beginPath(); ctx.arc(g.x,g.y,7,0,6.28);
+    ctx.fillStyle='#1a1a1a'; ctx.fill();
+    ctx.strokeStyle=(g.t%0.4<0.2)?'#ff5566':'#fff'; ctx.lineWidth=2; ctx.stroke();
+  }
+  // 폭발 플래시
+  for(let i=flashes.length-1;i>=0;i--){
+    const f=flashes[i]; f.t-=0.016;
+    ctx.beginPath(); ctx.arc(f.x,f.y,f.r*(1-clamp(f.t/0.35,0,1)),0,6.28);
+    ctx.fillStyle=`rgba(255,150,50,${clamp(f.t*2,0,0.8)})`; ctx.fill();
+    if(f.t<=0) flashes.splice(i,1);
+  }
+}
+
+// ================= 탄환 =================
+function inRect(x,y,r){ return x>r.x && x<r.x+r.w && y>r.y && y<r.y+r.h; }
+
+function destroyCrate(c){
+  const i=obstacles.crates.indexOf(c);
+  if(i>=0) obstacles.crates.splice(i,1);
+  spawnLoot(c.x+c.s/2, c.y+c.s/2, Math.random()<0.5?'weapon':null);
+  if(Math.random()<0.5) spawnLoot(c.x+rand(-15,15), c.y+rand(-15,15), 'ammo');
+}
+
+function updateBullets(dt){
+  for(let i=bullets.length-1;i>=0;i--){
+    const b=bullets[i];
+    b.life-=dt;
+    let dead = b.life<=0;
+    const steps=Math.max(1, Math.ceil(Math.hypot(b.vx,b.vy)*dt/8));
+    for(let s=0;s<steps && !dead;s++){
+      b.x+=b.vx*dt/steps; b.y+=b.vy*dt/steps;
+      if(b.x<0||b.x>WORLD||b.y<0||b.y>WORLD){ dead=true; break; }
+      for(const o of obstacles.walls) if(inRect(b.x,b.y,o)){ dead=true; break; }
+      if(dead) break;
+      for(const c of obstacles.crates){
+        if(inRect(b.x,b.y,c)){
+          c.hp-=b.dmg; dead=true;
+          if(c.hp<=0) destroyCrate(c);
+          break;
+        }
+      }
+      if(dead) break;
+      for(const v of vehicles){
+        if(!v.dead && dist(b.x,b.y,v.x,v.y)<VEHICLES[v.type].w*0.5){
+          v.hp-=b.dmg; v.lastHit=b.owner; dead=true;
+          if(v.hp<=0) destroyVehicle(v);
+          break;
+        }
+      }
+      if(dead) break;
+      for(const e of entities){
+        if(e.dead || e===b.owner) continue;
+        if(dist(b.x,b.y,e.x,e.y)<PLAYER_R){
+          damage(e,b.dmg,b.owner); dead=true; break;
+        }
+      }
+    }
+    if(dead) bullets.splice(i,1);
+  }
+}
+
+// ================= 무기/플레이어 업데이트 =================
+function tickWeapon(e,dt){
+  const w=currentWeapon(e); if(!w) return;
+  if(w.cooldown>0) w.cooldown-=dt;
+  if(w.reloading>0){ w.reloading-=dt; if(w.reloading<=0) finishReload(e); }
+  if(e.flashT>0) e.flashT-=dt;
+}
+
+function updatePlayer(dt){
+  if(player.dead || player.driver) return;
+  let dx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0);
+  let dy=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);
+  if(dx||dy){
+    const m=Math.hypot(dx,dy);
+    moveCollide(player, dx/m*175*dt, dy/m*175*dt);
+  }
+  player.angle=Math.atan2(mouse.y-H/2, mouse.x-W/2);
+  if(mouse.down) tryFire(player);
+}
+
+// ================= 렌더링 =================
+function render(){
+  ctx.fillStyle='#2c3a2e';
+  ctx.fillRect(0,0,W,H);
+
+  const camX=player.dead?cam.x:player.x, camY=player.dead?cam.y:player.y;
+  if(!player.dead){ cam.x+=(player.x-cam.x)*0.12; cam.y+=(player.y-cam.y)*0.12; }
+
+  ctx.save();
+  ctx.translate(W/2-cam.x, H/2-cam.y);
+
+  const x0=cam.x-W/2, x1=cam.x+W/2, y0=cam.y-H/2, y1=cam.y+H/2;
+
+  // 그리드
+  ctx.strokeStyle='rgba(255,255,255,0.04)';
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let x=Math.floor(x0/100)*100; x<x1; x+=100){ ctx.moveTo(x,y0); ctx.lineTo(x,y1); }
+  for(let y=Math.floor(y0/100)*100; y<y1; y+=100){ ctx.moveTo(x0,y); ctx.lineTo(x1,y); }
+  ctx.stroke();
+
+  // 맵 경계
+  ctx.strokeStyle='#ff5566'; ctx.lineWidth=6;
+  ctx.strokeRect(0,0,WORLD,WORLD);
+
+  // 전리품
+  for(const l of loots){
+    if(l.x<x0||l.x>x1||l.y<y0||l.y>y1) continue;
+    ctx.save(); ctx.translate(l.x,l.y);
+    if(l.type==='weapon'){
+      ctx.fillStyle=WEAPONS[l.weapon].color;
+      ctx.fillRect(-12,-6,24,12);
+      ctx.fillStyle='#111'; ctx.font='bold 9px Segoe UI'; ctx.textAlign='center';
+      ctx.fillText(WEAPONS[l.weapon].name,0,3);
+    }else if(l.type==='ammo'){
+      ctx.fillStyle='#ffd166'; ctx.fillRect(-8,-8,16,16);
+      ctx.fillStyle='#111'; ctx.font='bold 10px Segoe UI'; ctx.textAlign='center';
+      ctx.fillText('탄',0,4);
+    }else if(l.type==='bandage'){
+      ctx.fillStyle='#fff'; ctx.fillRect(-8,-8,16,16);
+      ctx.fillStyle='#e33'; ctx.fillRect(-2,-6,4,12); ctx.fillRect(-6,-2,12,4);
+    }else{
+      ctx.fillStyle='#06d6a0'; ctx.fillRect(-9,-9,18,18);
+      ctx.fillStyle='#fff'; ctx.fillRect(-2,-7,4,14); ctx.fillRect(-7,-2,14,4);
+    }
+    ctx.restore();
+  }
+
+  // 상자 / 벽
+  for(const c of obstacles.crates){
+    ctx.fillStyle=`rgb(${140+c.hp},${100+c.hp*0.5},${60})`;
+    ctx.fillRect(c.x,c.y,c.s,c.s);
+    ctx.strokeStyle='#00000055'; ctx.lineWidth=2; ctx.strokeRect(c.x,c.y,c.s,c.s);
+  }
+  for(const o of obstacles.walls){
+    ctx.fillStyle='#5a6372'; ctx.fillRect(o.x,o.y,o.w,o.h);
+    ctx.strokeStyle='#3a4250'; ctx.lineWidth=3; ctx.strokeRect(o.x,o.y,o.w,o.h);
+  }
+
+  drawVehicles();
+
+  // 엔티티
+  for(const e of entities){
+    if(e.dead) continue;
+    const hidden = e!==player && inBush(e) && dist(e.x,e.y,player.x,player.y)>250;
+    if(hidden) continue; // 부풀 속 원거리는 안 보임
+    ctx.save(); ctx.translate(e.x,e.y);
+    // 몸
+    ctx.beginPath(); ctx.arc(0,0,PLAYER_R,0,6.28);
+    ctx.fillStyle = e===player ? '#4fd1ff' : '#ff6b6b';
+    ctx.fill();
+    ctx.strokeStyle='#00000044'; ctx.lineWidth=2; ctx.stroke();
+    // 총
+    ctx.rotate(e.angle);
+    const w=currentWeapon(e);
+    ctx.fillStyle='#222';
+    ctx.fillRect(PLAYER_R-4,-3, w?16:10, 6);
+    // 머플러 플래시
+    if(e.flashT>0){
+      ctx.fillStyle='rgba(255,220,100,0.9)';
+      ctx.beginPath(); ctx.arc(PLAYER_R+16,0,6,0,6.28); ctx.fill();
+    }
+    ctx.restore();
+    // 이름 + 체력바
+    ctx.font='12px Segoe UI'; ctx.textAlign='center';
+    ctx.fillStyle='#ffffffcc';
+    ctx.fillText(e.name, e.x, e.y-PLAYER_R-14);
+    ctx.fillStyle='#00000066'; ctx.fillRect(e.x-20, e.y-PLAYER_R-10, 40, 5);
+    ctx.fillStyle='#06d6a0'; ctx.fillRect(e.x-20, e.y-PLAYER_R-10, 40*clamp(e.hp,0,100)/100, 5);
+  }
+
+  // 부풀 (엔티티 위에 그려서 가림)
+  for(const b of obstacles.bushes){
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,6.28);
+    ctx.fillStyle='rgba(30,90,45,0.85)'; ctx.fill();
+  }
+
+  // 탄환
+  ctx.strokeStyle='#ffe28a'; ctx.lineWidth=3;
+  ctx.beginPath();
+  for(const b of bullets){
+    ctx.moveTo(b.x,b.y);
+    ctx.lineTo(b.x-b.vx*0.015, b.y-b.vy*0.015);
+  }
+  ctx.stroke();
+
+  drawEffects();
+
+  // 독 지역 (존 바깥을 붉게)
+  ctx.beginPath();
+  ctx.rect(x0-100,y0-100,(x1-x0)+200,(y1-y0)+200);
+  ctx.arc(zone.cx,zone.cy,zone.r,0,6.28,true);
+  ctx.fillStyle='rgba(255,60,60,0.18)';
+  ctx.fill('evenodd');
+  ctx.beginPath(); ctx.arc(zone.cx,zone.cy,zone.r,0,6.28);
+  ctx.strokeStyle='#4fd1ff'; ctx.lineWidth=4; ctx.stroke();
+
+  ctx.restore();
+
+  renderHUD();
+}
+
+function renderHUD(){
+  // 체력바 (하단 중앙)
+  const bw=320, bx=W/2-bw/2, by=H-70;
+  if(player.driver){
+    ctx.textAlign='center'; ctx.font='bold 14px Segoe UI'; ctx.fillStyle='#ffd166';
+    ctx.fillText(`${VEHICLES[player.driver.type].name} 내구도: ${Math.ceil(player.driver.hp)}`, W/2, by-8);
+  }
+  ctx.fillStyle='#00000088'; ctx.fillRect(bx,by,bw,22);
+  ctx.fillStyle= player.hp>30 ? '#06d6a0' : '#ff5566';
+  ctx.fillRect(bx,by,bw*clamp(player.hp,0,100)/100,22);
+  ctx.strokeStyle='#ffffff33'; ctx.strokeRect(bx,by,bw,22);
+  ctx.fillStyle='#fff'; ctx.font='bold 14px Segoe UI'; ctx.textAlign='center';
+  ctx.fillText(Math.ceil(clamp(player.hp,0,100)), W/2, by+16);
+
+  // 무기 슬롯
+  const w=currentWeapon(player);
+  if(w){
+    const def=WEAPONS[w.type];
+    ctx.textAlign='left';
+    ctx.font='bold 18px Segoe UI'; ctx.fillStyle=def.color;
+    ctx.fillText(def.name, 20, H-40);
+    ctx.font='16px Segoe UI'; ctx.fillStyle='#fff';
+    if(w.reloading>0) ctx.fillText('재장전중...', 20, H-16);
+    else ctx.fillText(`${w.mag} / ${player.ammo===Infinity?'∞':player.ammo}`, 20, H-16);
+  }
+  // 회복 아이템
+  ctx.font='14px Segoe UI'; ctx.fillStyle='#ccc';
+  ctx.fillText(`H: 붕대 x${player.bands}   G: 응급처치 x${player.medkits}`, 130, H-16);
+
+  // 생존자 수 + 존 상태 (우상단)
+  const alive=entities.filter(e=>!e.dead).length;
+  ctx.textAlign='right'; ctx.font='bold 18px Segoe UI'; ctx.fillStyle='#fff';
+  ctx.fillText(`생존: ${alive}명`, W-20, 30);
+  ctx.font='14px Segoe UI'; ctx.fillStyle='#7de0ff';
+  ctx.fillText(zone.state==='wait' ? `다음 축소까지 ${Math.ceil(zone.timer)}초` : '존 축소 중!', W-20, 52);
+
+  // 처치 피드 (좌상단)
+  ctx.textAlign='left'; ctx.font='13px Segoe UI';
+  killFeed.forEach((k,i)=>{
+    ctx.fillStyle=`rgba(255,180,180,${clamp(k.t,0,1)})`;
+    ctx.fillText(k.msg, 16, 24+i*20);
+    k.t-=0.016;
+  });
+  killFeed=killFeed.filter(k=>k.t>0);
+
+  // 미니맵 (우하단)
+  const mm=150, mx=W-mm-16, my=H-mm-16;
+  ctx.fillStyle='rgba(15,20,26,0.85)'; ctx.fillRect(mx,my,mm,mm);
+  ctx.strokeStyle='#ffffff44'; ctx.strokeRect(mx,my,mm,mm);
+  const sc=mm/WORLD;
+  // 존
+  ctx.beginPath();
+  ctx.arc(mx+zone.cx*sc, my+zone.cy*sc, zone.r*sc, 0, 6.28);
+  ctx.strokeStyle='#4fd1ff'; ctx.lineWidth=2; ctx.stroke();
+  // 다음 존 (축소 중)
+  if(zone.state==='shrink'){
+    ctx.beginPath();
+    ctx.arc(mx+zone.toX*sc, my+zone.toY*sc, zone.toR*sc, 0, 6.28);
+    ctx.strokeStyle='#ffffff88'; ctx.lineWidth=1; ctx.stroke();
+  }
+  // 플레이어
+  if(!player.dead){
+    ctx.beginPath(); ctx.arc(mx+player.x*sc, my+player.y*sc, 4, 0, 6.28);
+    ctx.fillStyle='#4fd1ff'; ctx.fill();
+  }
+  // 가까운 적
+  for(const e of entities){
+    if(e.dead||e===player) continue;
+    if(dist(e.x,e.y,player.x,player.y)>600) continue;
+    ctx.beginPath(); ctx.arc(mx+e.x*sc, my+e.y*sc, 3, 0, 6.28);
+    ctx.fillStyle='#ff5566'; ctx.fill();
+  }
+}
+
+// ================= 입력 =================
+addEventListener('keydown', e=>{
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if(!running) return;
+  if(k==='r') startReload(player);
+  if(k==='1') switchWeapon(player,0);
+  if(k==='2') switchWeapon(player,1);
+  if(k==='q') switchWeapon(player, 1-player.slot);
+  if(k==='e'){ // 발밑 무기 줍기
+    let best=null,bd=45;
+    for(const l of loots) if(l.type==='weapon'){
+      const d=dist(player.x,player.y,l.x,l.y);
+      if(d<bd){ bd=d; best=l; }
+    }
+    if(best) pickupWeapon(player,best);
+  }
+  if(k==='h') useHeal(player,'band');
+  if(k==='g') useHeal(player,'med');
+  if(k==='x' && !e.repeat) throwGrenade();
+  if(k==='f' && !e.repeat){ // 차량 승/하차
+    if(player.driver){
+      const v=player.driver; v.driver=null; player.driver=null;
+      player.x=v.x+Math.cos(v.angle+Math.PI/2)*30;
+      player.y=v.y+Math.sin(v.angle+Math.PI/2)*30;
+      moveCollide(player,0,0); // 벽 속에 내리지 않게
+    }else{
+      let best=null,bd=55;
+      for(const v of vehicles) if(!v.dead){
+        const d=dist(player.x,player.y,v.x,v.y);
+        if(d<bd){ bd=d; best=v; }
+      }
+      if(best){ best.driver=player; player.driver=best; }
+    }
+  }
+});
+addEventListener('keyup', e=> keys[e.key.toLowerCase()]=false);
+addEventListener('mousemove', e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+addEventListener('mousedown', ()=> mouse.down=true);
+addEventListener('mouseup', ()=> mouse.down=false);
+addEventListener('contextmenu', e=>e.preventDefault());
+
+// ================= 게임 루프 =================
+function loop(t){
+  if(!running) return;
+  const dt=clamp((t-lastT)/1000, 0, 0.05);
+  lastT=t; elapsed+=dt;
+
+  updatePlayer(dt);
+  for(const e of entities){
+    if(e.dead) continue;
+    if(e.ai) botUpdate(e,dt);
+    tickWeapon(e,dt);
+    tryLoot(e);
+  }
+  updateBullets(dt);
+  updateVehicles(dt);
+  updateGrenades(dt);
+  updateStrikes(dt);
+  updateZone(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ================= 시작 =================
+function startGame(){
+  const name=document.getElementById('nameInput').value.trim()||'Player';
+  entities=[]; bullets=[]; loots=[]; killFeed=[]; elapsed=0;
+  genWorld();
+  vehicles=[]; grenades=[]; strikes=[]; flashes=[];
+  strikeTimer=rand(15,25);
+  spawnVehicles();
+  player=makeEntity(name,false);
+  entities.push(player);
+  for(let i=0;i<BOT_COUNT;i++)
+    entities.push(makeEntity(BOT_NAMES[i%BOT_NAMES.length],true));
+  zone={cx:WORLD/2, cy:WORLD/2, r:WORLD*0.72, state:'wait', timer:PHASES[0].wait,
+        phase:0, fromR:0,fromX:0,fromY:0,toR:0,toX:0,toY:0,shrinkT:0,dps:0};
+  cam.x=player.x; cam.y=player.y;
+  document.getElementById('startScreen').style.display='none';
+  document.getElementById('deathScreen').style.display='none';
+  document.getElementById('winScreen').style.display='none';
+  running=true;
+  lastT=performance.now();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('playBtn').onclick=startGame;
+document.getElementById('retryBtn').onclick=startGame;
+document.getElementById('retryBtn2').onclick=startGame;
+document.getElementById('nameInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter') startGame();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "htmlsurviv",
+  "version": "7.0.1",
+  "private": true,
+  "description": "HTMLsurviv — single-file HTML canvas battle royale",
+  "scripts": {
+    "build": "python3 build.py",
+    "release": "python3 build.py --release",
+    "lint": "eslint --no-eslintrc -c .eslintrc.json dist/game.js",
+    "test": "python3 build.py && node test/player.js && node test/feat.js && node test/seed.js && node test/v41.js && node test/v50.js && node test/v56.js && node test/v58.js && node test/v60.js && node test/v61.js && node test/v63.js && node test/v64.js && node test/ai.js && node test/v65.js && node test/v66.js && node test/v67.js && node test/v68.js && node test/v67_replay.js && node test/v70.js && node test/v703.js && node test/v682.js && node test/v683.js && node test/v684.js",
+    "test:sim": "node test/sim.js 6",
+    "test:browser": "python3 test/browser7.py"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0"
+  }
+}

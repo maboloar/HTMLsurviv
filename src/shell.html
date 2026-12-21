@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTMLsurviv</title>
+<style>
+:root{--gold:#ffcf5c;--gold2:#ff9f1c;--bg:#0b0f15;--panel:rgba(13,18,26,.84);--line:rgba(255,255,255,.09);--text:#e9edf3;--muted:#8d97a8;--accent:#4cc9f0;--red:#ff4d6d;--green:#5fd068}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Segoe UI',sans-serif;color:var(--text);-webkit-user-select:none;user-select:none}
+canvas{display:block;position:fixed;inset:0}
+canvas.play{cursor:none}canvas.play.cur{cursor:crosshair}
+.screen{position:fixed;inset:0;display:none;z-index:10;padding:24px;overflow:auto}
+.screen>*{margin:auto}
+.screen.show{display:flex}
+.dim{background:rgba(6,9,14,.62)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+button{font-family:inherit;cursor:pointer;border:none;outline:none}
+.btn{padding:13px 22px;border-radius:12px;font-size:16px;font-weight:800;letter-spacing:.3px;background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--line);transition:transform .12s,background .15s,box-shadow .15s}
+.btn:hover{background:rgba(255,255,255,.14);transform:translateY(-1px)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:#ffc53d;color:#1b1407;border:none;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
+.btn.primary:hover{background:#ffd25e}.btn small{font-size:.6em;font-weight:800;opacity:.6;margin-left:6px;letter-spacing:1px}
+.btn.big{font-size:22px;padding:17px 26px;width:100%}
+/* 메뉴 */
+.menuwrap{width:min(1220px,100%);display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;justify-content:center;gap:14px;padding:4px 0}
+.logo{display:flex;align-items:center;gap:10px;font-size:clamp(38px,5.2vw,64px);line-height:1}
+.logo .mark{width:.82em;height:.82em;color:var(--gold);flex:none;filter:drop-shadow(3px 3px 0 rgba(0,0,0,.45))}
+.logo .tag{font-size:.42em;font-weight:900;letter-spacing:1px;color:#1b1407;background:var(--gold);padding:.16em .34em .12em;border-radius:.22em;transform:rotate(-4deg);box-shadow:3px 3px 0 rgba(0,0,0,.45)}
+.logo .word{font-weight:900;letter-spacing:-.02em;color:#fff;text-shadow:2px 2px 0 rgba(0,0,0,.45)}#logoH{color:var(--gold)}
+.ver{align-self:flex-end;margin-bottom:.5em;padding:3px 9px;border-radius:20px;border:1px solid var(--line);background:rgba(0,0,0,.35);font-size:12px;font-weight:800;color:var(--muted)}
+.mgrid{display:grid;grid-template-columns:330px minmax(0,1fr) 270px;gap:16px;align-items:start}
+.mcard{padding:22px;min-width:0}
+.mplay .btn.big{margin-top:4px}
+.enterhint{margin-top:9px;text-align:center;font-size:12px;color:var(--muted)}.enterhint b{color:#fff}
+.mrec .btn{width:100%;margin-top:12px;font-size:14px;padding:11px}
+.sparkh{margin-top:12px;font-size:11px;font-weight:800;color:var(--muted);letter-spacing:1px}
+.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.how div{padding:13px 14px;border-radius:13px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.how i{font-style:normal;display:block;margin-bottom:6px;color:var(--gold)}.how i .ico{width:24px;height:24px}
+.how b{display:block;font-size:14px;color:#fff;margin-bottom:3px}
+.how span{font-size:12.5px;line-height:1.5;color:#c4ccd8}
+.how em,.tips em{color:var(--gold);font-style:normal;font-weight:800}
+.tips{margin-top:12px;padding:11px 14px;border-radius:12px;background:rgba(76,201,240,.07);border:1px solid rgba(76,201,240,.25);font-size:12.5px;line-height:1.7;color:#c4ccd8}
+.kgroup{margin-bottom:12px}.kgroup h4{font-size:11px;letter-spacing:1.5px;color:var(--muted);margin-bottom:7px}
+.keys{grid-template-columns:auto 1fr}
+@media (min-width:1760px){#ctlMenu{column-count:2;column-gap:24px}#ctlMenu .kgroup{break-inside:avoid}}
+@media (max-width:1180px){.mgrid{grid-template-columns:330px minmax(0,1fr)}.mrec{grid-column:1/-1}.mrec .rec{grid-template-columns:repeat(6,1fr)}}
+@media (max-width:1000px){.menuwrap{padding-top:34px}}
+@media (max-width:780px){.mgrid{grid-template-columns:minmax(0,1fr)}.mrec .rec{grid-template-columns:repeat(3,1fr)}.how{grid-template-columns:1fr}}
+.mcard h3{font-size:12px;letter-spacing:3px;color:var(--muted);font-weight:800;margin:0 0 10px}
+.field{margin-bottom:18px}
+.field input[type=text]{width:100%;padding:13px 15px;font-size:18px;font-weight:700;border-radius:11px;border:1px solid rgba(255,207,92,.35);background:rgba(0,0,0,.35);color:#fff;outline:none;font-family:inherit;text-align:center}
+.field input[type=text]:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,207,92,.15)}
+.seg{display:flex;gap:6px;background:rgba(0,0,0,.3);padding:5px;border-radius:12px;border:1px solid var(--line)}
+.seg button{flex:1;padding:10px 0;border-radius:9px;background:transparent;color:var(--muted);font-weight:800;font-size:15px;transition:.15s}
+.seg button.on{background:rgba(255,207,92,.16);color:var(--gold);box-shadow:inset 0 0 0 1px rgba(255,207,92,.4)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row label{font-weight:700;font-size:14px;color:#cfd6e2}
+.row .val{font-weight:900;color:var(--gold);min-width:42px;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:6px;background:rgba(255,255,255,.12);outline:none;margin-top:9px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px rgba(255,207,92,.2);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border:none;border-radius:50%;background:var(--gold);cursor:pointer}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;font-size:13.5px;align-items:center}
+.keys b{display:inline-flex;justify-content:center;min-width:30px;padding:3px 7px;border-radius:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-bottom-width:3px;font-size:12px;font-weight:800;color:#fff;white-space:nowrap}
+.keys span{color:#c4ccd8}
+.rec{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.rec>div{background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center}
+.rec .n{font-size:22px;font-weight:900;color:#fff}
+.rec .l{font-size:11px;color:var(--muted);font-weight:700;margin-top:2px}
+.tip{margin-top:14px;font-size:12.5px;line-height:1.65;color:var(--muted)}
+.tip em{color:var(--gold);font-style:normal;font-weight:700}
+/* 결과 */
+.rcard{width:min(520px,94vw);padding:30px 30px 26px;text-align:center}
+.rcard .title{font-size:clamp(30px,5vw,46px);font-weight:900;letter-spacing:-1px;line-height:1.1}
+.rcard .title.win{color:var(--gold);text-shadow:3px 3px 0 rgba(0,0,0,.45)}
+.rcard .title.lose{color:#ff5d73;text-shadow:3px 3px 0 rgba(0,0,0,.45)}
+.rcard .sub{margin-top:8px;color:#c7cfdb;font-size:15px;font-weight:600;min-height:20px}
+.rank{margin:20px 0 8px;font-size:64px;font-weight:900;line-height:1;color:#fff}
+.rank small{font-size:24px;color:var(--muted);font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 22px}
+.stats div{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:12px;padding:12px 4px}
+.stats .n{font-size:22px;font-weight:900}
+.stats .l{font-size:11.5px;color:var(--muted);font-weight:700;margin-top:3px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btns .btn{flex:1;min-width:120px}
+.top{margin:-8px 0 18px;display:grid;gap:6px}
+.top div{display:flex;justify-content:space-between;padding:8px 14px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:14px;font-weight:700;color:#cfd6e2}
+.top div.me{border-color:rgba(255,207,92,.5);color:var(--gold)}
+.top b{font-weight:900}
+.newrec{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:20px;background:rgba(255,207,92,.15);color:var(--gold);font-weight:800;font-size:13px}
+/* 일시정지 */
+.pcard{width:min(400px,92vw);padding:26px}
+.pcard h2{font-size:28px;font-weight:900;text-align:center;margin-bottom:18px}
+.pcard .btn{width:100%;margin-top:9px}
+.chk{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:#cfd6e2;cursor:pointer}
+.chk input{width:17px;height:17px;accent-color:#ffcf5c}
+#spectateBar{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:9;display:none;align-items:center;gap:10px;padding:10px 12px 10px 18px;border-radius:14px}
+#spectateBar.show{display:flex}
+#spectateBar .who{font-weight:800;font-size:15px;margin-right:6px;white-space:nowrap}
+#spectateBar .btn{padding:9px 14px;font-size:14px}
+#loading,#busy{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:var(--gold);background:radial-gradient(ellipse at center,#16202c 0%,#0b0f15 70%);z-index:50;letter-spacing:1.5px}
+#busy{display:none;background:rgba(8,11,16,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#busy.show{display:flex}
+.spin{width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,207,92,.18);border-top-color:var(--gold);animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.feat{display:grid;gap:8px;margin-top:2px}
+.feat div{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:11px;background:rgba(255,255,255,.035);border:1px solid var(--line);font-size:13px;line-height:1.45;color:#cfd6e2}
+.feat i{font-style:normal;font-size:17px;line-height:1.1;width:22px;text-align:center;flex:none}
+.feat b{color:#fff;font-weight:800}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:8px 0;border-radius:9px;background:rgba(0,0,0,.25);color:var(--muted);font-weight:800;font-size:13px;border:1px solid var(--line)}
+.tabs button.on{color:var(--gold);background:rgba(255,207,92,.12);border-color:rgba(255,207,92,.35)}
+.tabpane{display:none}.tabpane.on{display:block}
+.pwrap{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:stretch;max-height:100%;overflow:auto}
+.pcard.wide{width:min(460px,94vw)}
+.ginfo{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.ginfo div{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:11px;padding:9px 4px;text-align:center}
+.ginfo .n{font-size:20px;font-weight:900}.ginfo .l{font-size:11px;color:var(--muted);font-weight:700;margin-top:2px}
+.hint{font-size:12px;color:var(--muted);text-align:center;margin-top:12px}
+.hint b{color:#fff}
+.btn:focus-visible,.seg button:focus-visible{box-shadow:0 0 0 3px rgba(76,201,240,.5)}
+@media (max-height:760px){.mcard{padding:18px}.field{margin-bottom:12px}.logo{font-size:44px}.menuwrap{gap:12px}}
+/* 매치 설정 */
+.scard{width:min(880px,100%);padding:24px 26px}
+#setup{align-items:flex-start;overflow:hidden}
+#setup>.setcard{margin:max(16px,5vh) auto 0;max-height:calc(100vh - max(16px,5vh) - 24px);display:flex;flex-direction:column}
+.setcard>.sthead,.setcard>.modes,.setcard>.sumline,.setcard>.btns{flex:none}
+.setscroll{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -8px 12px;padding:0 8px}
+.volrow{display:flex;align-items:center;gap:10px;margin-top:9px}.volrow input{flex:1;min-width:0;margin-top:0}.volrow input.muted::-webkit-slider-thumb{background:#5d6676;box-shadow:none}.volrow input.muted{opacity:.55}
+.mutebtn{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:#cfd6e2;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.mutebtn .ico{width:18px;height:18px}.mutebtn.off{color:var(--red);border-color:rgba(255,77,109,.5)}
+.hqm{display:flex;margin:-4px 0 12px}
+.playrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}.playrow .btn{padding:16px 0;font-size:19px;font-weight:900}
+#playBtn{width:100%;margin-top:8px}
+.scard h2{font-size:26px;font-weight:900;margin-bottom:16px}
+.scard h3{font-size:12px;letter-spacing:2px;color:var(--muted);font-weight:800;margin:0 0 10px}
+.seedrow{display:flex;gap:8px}
+.seedrow input{flex:1;padding:12px 14px;font-size:18px;font-weight:800;letter-spacing:3px;border-radius:11px;border:1px solid rgba(255,207,92,.35);background:rgba(0,0,0,.35);color:#fff;outline:none;font-family:inherit;text-transform:uppercase}
+.seedrow input:focus{border-color:var(--gold)}
+.btn.sm{padding:10px 14px;font-size:14px;white-space:nowrap}
+.shint{margin-top:7px;font-size:12.5px;color:var(--muted);min-height:16px}
+.seg.wrap{flex-wrap:wrap}
+.muts{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px}
+.mut{display:grid;grid-template-columns:30px 1fr;grid-template-rows:auto auto;column-gap:8px;text-align:left;padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:#cfd6e2;transition:.15s}
+.mut i{grid-row:1/3;font-style:normal;line-height:1;color:#8d97a8;padding-top:2px}.mut i .ico{width:22px;height:22px}
+.mut b{font-size:14px;font-weight:900;color:#e3e8ef}
+.mut span{font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:2px}
+.mut:hover{background:rgba(255,255,255,.08)}
+.mut.on{background:rgba(160,120,255,.16);border-color:rgba(190,150,255,.65);box-shadow:0 0 0 1px rgba(190,150,255,.3) inset}
+.mut.on i{color:#d7c4ff}.mut.on b{color:#e6d6ff}
+.mutbar{display:flex;gap:8px}
+.modes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.mode{position:relative;text-align:left;padding:14px 14px 13px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:#cfd6e2;transition:.15s}
+.mode:hover{background:rgba(255,255,255,.08);transform:translateY(-1px)}
+.mode i{font-style:normal;display:block;margin-bottom:6px;color:#8d97a8}.mode i .ico{width:26px;height:26px}.mode.on i{color:var(--gold)}
+.mode b{display:block;font-size:16px;font-weight:900;color:#fff}
+.mode span{display:block;margin-top:3px;font-size:12px;line-height:1.4;color:var(--muted)}
+.mode.on{background:rgba(255,207,92,.12);border-color:rgba(255,207,92,.7);box-shadow:0 0 0 1px rgba(255,207,92,.35) inset}
+.mode.on b{color:var(--gold)}
+.mode.on::after{content:'✓';position:absolute;top:10px;right:12px;font-weight:900;color:var(--gold)}
+.modebody{padding:14px 16px;border-radius:14px;background:rgba(0,0,0,.22);border:1px solid var(--line);margin-bottom:16px}
+.mpane{display:none}.mpane.on{display:block}
+.mdesc{font-size:13.5px;color:#cfd6e2;line-height:1.55}
+.rollrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px}
+.rollrow .chip{font-size:13px;padding:6px 11px}
+.dcode{font-size:16px;letter-spacing:2px;color:#fff}
+.mhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.mhead h3{margin:0}
+.cnt{color:#c9b3ff}
+.adv{margin-bottom:14px;border-radius:12px;border:1px solid var(--line);padding:10px 14px;background:rgba(255,255,255,.02)}
+.adv summary{cursor:pointer;font-size:13px;font-weight:800;color:#cfd6e2}
+.adv[open] summary{margin-bottom:10px}
+.sumline{text-align:center;font-size:13px;color:var(--muted);margin:-2px 0 12px;min-height:18px}.sumline b{color:#fff}
+@media (max-width:760px){.modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.codebox{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:2px 0 16px;font-size:13px;color:var(--muted)}
+.codebox b{font-size:15px;letter-spacing:2px;color:#fff;white-space:nowrap}
+.codebox .btn{padding:6px 10px;font-size:12px}
+.chip{display:inline-block;margin:2px;padding:4px 9px;border-radius:14px;background:rgba(160,120,255,.15);border:1px solid rgba(190,150,255,.4);font-size:12px;font-weight:700}
+.chip.dim{background:rgba(255,255,255,.05);border-color:var(--line);color:var(--muted)}
+.chip.terr{background:rgba(255,207,92,.12);border-color:rgba(255,207,92,.4);color:#ffe2a0}
+.langseg{position:fixed;top:14px;right:14px;z-index:11;display:flex;gap:4px;padding:4px;border-radius:10px;background:rgba(0,0,0,.45);border:1px solid var(--line)}
+.langseg button{padding:6px 10px;border-radius:7px;background:transparent;color:var(--muted);font-weight:800;font-size:12px}
+.langseg button.on{background:rgba(255,207,92,.18);color:var(--gold)}
+#menu:not(.show)~.langseg,#menu:not(.show)~.exportbtn{display:none}
+.rec{grid-template-columns:repeat(3,1fr)}
+.spark{display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:8px;padding:4px;border-radius:8px;background:rgba(0,0,0,.25)}
+.spark i{flex:1;border-radius:2px;min-height:3px}
+#featList .cl,#featList .clh{display:block}#featList .clh{display:flex;background:none;border:0;padding:0}#featList .clh i{white-space:nowrap;margin-left:auto;flex:none;min-width:max-content}#featList .cl{grid-template-columns:none}
+.cl{padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.035);border:1px solid var(--line);margin-bottom:8px}
+.cl.new{border-color:rgba(255,207,92,.45);background:rgba(255,207,92,.07)}
+.clh{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;min-width:0}.clh span{min-width:0;overflow-wrap:anywhere}.clh i{margin-left:auto}.clh b{color:var(--gold);font-size:14px}.clh span{font-weight:800;font-size:13px;color:#fff;flex:1}.clh i{font-style:normal;font-size:11px;color:var(--muted)}
+.cl ul{margin:6px 0 0 16px;font-size:12.3px;line-height:1.55;color:#c4ccd8}
+.stcard{width:min(980px,96vw)}
+#stats{align-items:flex-start;overflow:hidden}
+#stats>.stcard{margin:max(16px,4vh) auto 0;max-height:calc(100vh - max(16px,4vh) - 24px);display:flex;flex-direction:column}
+.stcard>.sthead{flex:none}
+.stscroll{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -8px;padding:0 8px}
+/* 메인 메뉴 가운데 카드: 탭 버튼은 고정, 내용만 카드 안에서 스크롤 */
+.minfo{display:flex;flex-direction:column;max-height:max(380px,calc(100vh - 200px))}
+.minfo>.tabs{flex:none}
+.minfo>.tabpane.on{flex:1 1 auto;min-height:0;overflow-y:auto;margin-right:-10px;padding-right:10px}
+.stscroll::-webkit-scrollbar,.setscroll::-webkit-scrollbar,.minfo>.tabpane::-webkit-scrollbar{width:8px}
+.stscroll::-webkit-scrollbar-thumb,.setscroll::-webkit-scrollbar-thumb,.minfo>.tabpane::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:4px}
+.sthead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.sthead h2{margin:0}
+.sgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}
+.sgrid div{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:11px;padding:10px 4px;text-align:center}
+.sgrid .n{font-size:20px;font-weight:900}.sgrid .l{font-size:11px;color:var(--muted);font-weight:700;margin-top:2px}
+.srow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sbox{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin-bottom:12px}
+.sbox h4{font-size:12px;letter-spacing:1px;color:var(--muted);margin-bottom:9px}.sbox h4 small{font-weight:600;letter-spacing:0;margin-left:6px}
+.rings{display:flex;justify-content:space-around;align-items:center}
+.ring{text-align:center}.ring svg{width:84px;height:84px}.ring text{fill:#fff;font-weight:900;font-size:15px;font-family:inherit}.ring span{display:block;font-size:11.5px;color:var(--muted);font-weight:700}
+.big{font-size:28px;font-weight:900}.sbox .sub{font-size:12px;color:var(--muted);margin-top:4px}
+.chart{width:100%;height:auto}.chart text{fill:#8d97a8;font-size:9px;font-family:inherit}
+.bar{display:grid;grid-template-columns:84px 1fr 70px;gap:8px;align-items:center;font-size:12.5px;margin:5px 0}
+.bar div{height:8px;background:rgba(255,255,255,.07);overflow:hidden}.bar i{display:block;height:100%}
+.bar b{text-align:right}.bar small{color:var(--muted);font-weight:600}
+.tr{display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--line)}.tr span{color:var(--muted)}
+.empty{font-size:12.5px;color:var(--muted);padding:6px 0}
+.hist{width:100%;border-collapse:collapse;font-size:12.5px}.hist th{color:var(--muted);font-weight:700;text-align:left;padding:4px}.hist td{padding:5px 4px;border-top:1px solid var(--line)}
+.hist tr.win td{color:var(--gold)}.hist .code{font-family:monospace;color:#9fb2c8}
+.since{text-align:center;font-size:11.5px;color:var(--muted)}
+.resetbox{margin-top:12px;text-align:center}
+#statsReset{background:rgba(255,77,109,.1);border-color:rgba(255,77,109,.35);color:#ff8fa3}
+#statsReset.armed{background:#c0392b;color:#fff;animation:pulse .6s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 0 6px rgba(255,77,109,.25)}}
+#resetWarn{margin-top:8px;font-size:12.5px;color:#ff8fa3;min-height:16px}
+@media (max-width:820px){.sgrid{grid-template-columns:repeat(3,1fr)}.srow{grid-template-columns:1fr}}
+/* 아이콘 */
+.ico{width:1em;height:1em;vertical-align:-.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chip .ico{width:14px;height:14px;margin-right:2px}
+.tr .ico{width:15px;height:15px;color:#c9b3ff;margin-right:4px}
+.rk{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;font-style:normal;font-size:12px;font-weight:900;color:#1b1407;background:#8d97a8;margin-right:4px}
+.rk.r1{background:var(--gold)}.rk.r2{background:#cfd6e2}.rk.r3{background:#d39a62}
+/* 치트 */
+#playTime{position:fixed;left:50%;top:14px;z-index:60;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 16px;background:#11151c;border:1px solid rgba(255,255,255,.14);border-left:3px solid #8fb8ff;border-radius:4px;color:#dfe6f0;font-size:13.5px;font-weight:600;transform:translate(-50%,-140%);transition:transform .35s ease-out;pointer-events:auto}#playTime.show{transform:translate(-50%,0)}#playTime b{color:#fff}#playTime.over30{background:rgba(36,12,16,.96);border-color:rgba(255,77,109,.75);border-left-color:#ff4d6d;color:#ffd6dc}#playTime.over30 b{color:#ff5d73}#playTimeX{background:none;border:0;color:#9aa6b8;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}#playTimeX:hover{color:#fff}
+.ver{cursor:default;transition:color .2s}.ver.tap{animation:vtap .45s ease-out}@keyframes vtap{30%{color:#e8ecf3;border-color:rgba(255,255,255,.35)}}.ver.flip{color:#c9b3ff;border-color:rgba(201,179,255,.5)}
+[hidden]{display:none!important}
+.logo .word span{cursor:default}
+.logo .word.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;letter-spacing:-.04em;font-size:.82em;color:#fff}.logo .word.code .lg{color:#6b7585}
+.cheatrow{justify-content:center;margin:0 0 12px;color:#c9b3ff}.cheatrow b{color:#fff}
+#cheatOpen.cheatkey{font:700 15px/1 monospace;color:#c9b3ff;width:28px;height:26px}
+#cheatPause{justify-content:space-between;padding:8px 10px;border-radius:10px;border:1px dashed rgba(201,179,255,.35)}
+#cheatPanel{position:fixed;left:12px;top:12px;bottom:12px;width:300px;z-index:9;display:none;overflow:auto;padding:12px 12px 16px;border-radius:12px;background:rgba(14,12,22,.92);border:1px solid rgba(201,179,255,.25);font-size:12px;color:#d9d2ea}
+#cheatPanel.show{display:block}
+#cheatPanel .chead{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}#cheatPanel .chead b{font-size:15px;color:#c9b3ff;letter-spacing:1px}#cheatPanel .chead span{flex:1;font-size:10.5px;color:#8a83a0}
+#cheatPanel .cx{background:none;color:#8a83a0;font-size:20px;line-height:1;padding:0 4px}
+#cheatPanel h5{margin:12px 0 6px;font-size:10px;letter-spacing:2px;color:#8a83a0}
+#cheatPanel .cgrid{display:flex;flex-wrap:wrap;gap:5px}
+#cheatPanel button.ct,#cheatPanel button.ca,#cheatPanel .citems button{padding:6px 9px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:#d9d2ea;font-weight:700;font-size:11.5px}
+#cheatPanel button.ct.on{background:rgba(201,179,255,.22);border-color:rgba(201,179,255,.6);color:#fff}
+#cheatPanel button:hover{background:rgba(255,255,255,.12)}
+#cheatPanel .crow{display:flex;align-items:center;gap:8px;margin-top:6px}#cheatPanel .crow span{width:56px;color:#a59fbb}
+#cheatPanel .cseg{display:flex;flex:1;gap:3px;background:rgba(0,0,0,.3);padding:3px;border-radius:7px}
+#cheatPanel .cseg button{flex:1;padding:4px 0;border-radius:5px;background:transparent;color:#a59fbb;font-weight:800;font-size:11px}
+#cheatPanel .cseg button.on{background:rgba(201,179,255,.25);color:#fff}
+#cheatPanel .ctabs{display:flex;gap:3px;margin-bottom:6px}#cheatPanel .ctabs button{flex:1;padding:5px 0;border-radius:6px;background:rgba(0,0,0,.3);color:#a59fbb;font-weight:800;font-size:11px}#cheatPanel .ctabs button.on{color:#fff;background:rgba(201,179,255,.2)}
+#cheatPanel .citems{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+
+/* ===== v5.5 디자인 기준: 평평한 면, 얇은 선, 거의 각진 모서리, 색은 기능에만 ===== */
+:root{--bg:#0b0e13;--panel:rgba(14,18,24,.95);--panel2:#181d25;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);--text:#e6e9ee;--muted:#8a93a2;--gold:#f2b632;--gold2:#e09a1a;--red:#e5484d;--green:#4fb36a;--accent:#4cb3e0;--purple:#7a5fd4;--r:3px}
+html,body{font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,'Segoe UI',sans-serif;font-feature-settings:'tnum';letter-spacing:-.005em}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:4px;box-shadow:0 10px 28px rgba(0,0,0,.38);backdrop-filter:none;-webkit-backdrop-filter:none}
+.dim{background:rgba(5,7,10,.66)}
+kbd{display:inline-block;margin-left:8px;padding:0 5px;border-radius:2px;border:1px solid currentColor;font-family:inherit;font-size:.64em;font-weight:700;line-height:1.6;opacity:.6;letter-spacing:.02em;vertical-align:.14em}
+.btn{padding:11px 18px;border-radius:var(--r);font-size:15px;font-weight:700;letter-spacing:0;background:var(--panel2);border:1px solid var(--line2);color:var(--text);transition:background .12s,border-color .12s;transform:none!important;box-shadow:none}
+.btn:hover{background:#232a35;border-color:rgba(255,255,255,.24)}
+.btn:active{background:#141920}
+.btn.primary{background:var(--gold);color:#16110a;border:1px solid var(--gold);box-shadow:none}
+.btn.primary:hover{background:#f6c454;border-color:#f6c454}
+.btn.primary:active{background:var(--gold2)}
+.btn.big{font-size:19px;padding:15px 22px}
+.btn.sm{padding:8px 12px;font-size:13px}
+.btn.ghost{background:transparent}
+.btn:focus-visible,.seg button:focus-visible,.iconbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;box-shadow:none}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border-radius:var(--r);background:var(--panel2);border:1px solid var(--line2);color:#cfd5de;transition:background .12s,color .12s}
+.exportbtn{position:fixed;top:56px;right:14px;z-index:11;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:3px;background:rgba(0,0,0,.45);border:1px solid rgba(125,220,255,.45);color:#9fdcff;font-weight:800;font-size:12px;cursor:pointer}.exportbtn:hover{background:rgba(125,220,255,.12);color:#fff}.exportbtn .pi{display:inline-flex;width:15px;height:15px}.exportbtn .pi svg{width:15px;height:15px}
+.iconbtn:hover{background:#232a35;color:#fff}.iconbtn .ico{width:17px;height:17px}.iconbtn.ok{color:var(--green);border-color:rgba(79,179,106,.6)}
+/* 로고 */
+.logo .word{font-weight:900;letter-spacing:-.03em;text-shadow:none}
+.ver{border-radius:var(--r);background:transparent}
+#verTag{position:fixed;top:94px;right:14px;z-index:11;margin:0;align-self:auto}
+/* 메인 왼쪽 카드: 이름 → 플레이 → 설정 순서로 시선이 위에서 아래로 */
+.mcard{padding:20px}
+.mcard h3,.scard h3,.sparkh{font-size:11.5px;letter-spacing:.04em;margin:0 0 8px}.sparkh{margin-top:14px}
+.field input[type=text]{border-radius:var(--r);border:1px solid var(--line2);background:#0e1218;font-size:17px;padding:11px 14px}
+.field input[type=text]:focus{border-color:var(--gold);box-shadow:none}
+.playgrid{display:grid;gap:8px;margin-bottom:18px}
+.btn.play{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:left}
+.btn.play .pi{flex:none;display:flex;width:34px;height:34px;align-items:center;justify-content:center;border-radius:2px;background:rgba(0,0,0,.16)}
+.btn.play .pi .ico{width:20px;height:20px}
+.btn.play .pt{flex:1;display:flex;flex-direction:column;line-height:1.15}
+.btn.play .pt b{font-size:19px;font-weight:900;letter-spacing:-.01em}
+.btn.play .pt small{font-size:12px;font-weight:600;opacity:.72;margin:2px 0 0;letter-spacing:0}
+.btn.play kbd{font-size:11px}
+.btn.pc{background:var(--gold);border-color:var(--gold);color:#16110a}.btn.pc:hover{background:#f6c454;border-color:#f6c454}
+.btn.pm{background:var(--purple);border-color:var(--purple);color:#fff}.btn.pm:hover{background:#8a70e0;border-color:#8a70e0}
+.btn.more{display:flex;align-items:center;gap:10px;font-size:14px;color:#cfd5de;padding:10px 14px}.btn.more .pi .ico{width:17px;height:17px}.btn.more .pi{display:flex}
+.sect{border-top:1px solid var(--line);padding-top:14px}
+.srow2{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:10px;margin-bottom:10px}
+.srow2>label{font-size:13px;font-weight:700;color:#b9c1cc}
+.srow2 .volrow{margin-top:0}.srow2 .val{min-width:28px;font-size:13px;color:#cfd5de}
+.seg{gap:0;padding:0;border-radius:var(--r);background:#0e1218;border:1px solid var(--line2);overflow:hidden}
+.seg button{border-radius:0;padding:9px 0;font-size:14px;font-weight:700;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button.on{background:#262d38;color:var(--gold);box-shadow:inset 0 -2px 0 var(--gold)}
+.seg.sm button{padding:7px 0;font-size:13px}
+input[type=range]{height:4px;border-radius:2px;background:rgba(255,255,255,.14)}
+input[type=range]::-webkit-slider-thumb{width:14px;height:14px;border-radius:2px;box-shadow:none}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:2px}
+.mutebtn{border-radius:var(--r);width:28px;height:28px;background:var(--panel2)}
+.chk input{accent-color:var(--gold)}
+/* 탭: 밑줄형 */
+.tabs{gap:0;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs button{border:0;border-radius:0;background:transparent;padding:10px 0;font-size:14px;font-weight:700;color:var(--muted);box-shadow:none}
+.tabs button:hover{color:#cfd5de}
+.tabs button.on{color:#fff;background:transparent;box-shadow:inset 0 -2px 0 var(--gold)}
+.how div,.feat div,.cl,.rec>div,.stats div,.ginfo div,.sgrid div,.sbox,.top div,.modebody,.adv,.tips,.mut,.mode{border-radius:var(--r)}
+.how div{background:rgba(255,255,255,.025)}
+.tips{background:rgba(255,255,255,.025);border-color:var(--line)}
+.cl.new{border-color:rgba(242,182,50,.4);background:rgba(242,182,50,.05)}
+.keys b{border-radius:2px;border-bottom-width:1px;background:#1c222b}
+.rec>div,.stats div,.ginfo div,.sgrid div{background:#0f1319}
+.rec .n,.stats .n,.ginfo .n,.sgrid .n{font-weight:800}
+.spark{border-radius:2px}.spark i{border-radius:1px}
+/* 모드 선택 */
+.mode{background:#11151c;padding:13px 13px 12px}
+.mode:hover{background:#171c24}
+.mode.on{background:#1b1f27;border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
+.mode.on::after{content:none}
+.mut{background:#11151c}.mut:hover{background:#171c24}
+.mut.on{background:rgba(122,95,212,.16);border-color:rgba(150,125,230,.7);box-shadow:inset 3px 0 0 var(--purple)}
+.chip{border-radius:2px;background:rgba(122,95,212,.16);border-color:rgba(150,125,230,.45)}
+.seedrow input{border-radius:var(--r);border-color:var(--line2);background:#0e1218}
+/* 결과 · 일시정지 */
+.rcard .title.win,.rcard .title.lose{text-shadow:none}
+.rcard .title.lose{color:#ff6b6b}
+.rcard .sub{font-size:14.5px;line-height:1.5}
+.codebox{gap:8px}.codebox b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.newrec{border-radius:2px}
+.pcard h2{font-weight:800}
+#spectateBar{border-radius:4px;padding:8px 8px;gap:8px;top:16px}
+#spectateBar .who{display:flex;flex-direction:column;align-items:center;min-width:170px;margin:0 4px}
+#specSpeedSeg{width:auto}#specSpeedSeg button{padding:5px 7px;font-size:11.5px;font-variant-numeric:tabular-nums}
+#spectateBar .who small{font-size:11px;font-weight:600;color:var(--muted)}
+#spectateBar .who .lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:800}
+#spectateBar #specWho{color:#ffcf5c;font-size:16px;font-weight:900}
+.langseg{border-radius:var(--r);padding:3px}.langseg button{border-radius:2px}
+#loading{background:var(--bg)}
+#busy{backdrop-filter:none;-webkit-backdrop-filter:none}
+.spin{border-width:3px}
+#statsReset{border-radius:var(--r)}
+#cheatPanel{border-radius:4px}
+.gnote{font-size:12px;color:var(--muted);font-weight:700}
+.pwrap{align-items:flex-start}
+.stats div div,.ginfo div div,.sgrid div div,.rec div div{background:none;border:0;padding:0;border-radius:0}
+
+/* v5.7.1 통계 화면 */
+.shero{display:grid;grid-template-columns:200px 130px 1fr;gap:12px;align-items:stretch;margin-bottom:12px}
+.shero .sgrid{grid-template-columns:repeat(3,1fr);margin:0}
+.tier{background:#0f1319;border:1px solid var(--line);border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;justify-content:center}
+.tier .tlab{font-size:10.5px;letter-spacing:1.5px;color:var(--muted);font-weight:800}
+.tier .tname{font-size:24px;font-weight:900;margin:2px 0}
+.tier .tsc{font-size:13px;font-weight:800;color:#cfd5de}.tier .tsc small{color:var(--muted);font-weight:700}
+.tier .tbar{height:6px;background:rgba(255,255,255,.08);margin:8px 0 5px}.tier .tbar i{display:block;height:100%}
+.tier .tsub{font-size:11px;color:var(--muted)}
+.ring.big{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0f1319;border:1px solid var(--line);border-radius:4px}
+.ring.big svg{width:104px;height:104px}.ring.big text{font-size:17px}
+.srow3{display:grid;grid-template-columns:1.2fr 1fr;gap:12px}
+.vhist{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;height:120px;align-items:end}
+.vhist div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.vhist i{display:block;width:70%;min-height:3px}.vhist b{font-size:12px;margin-bottom:3px}.vhist span{font-size:11px;color:var(--muted);margin-top:5px;font-weight:700}
+.donut{display:grid;grid-template-columns:110px 1fr;gap:14px;align-items:center}
+.donut svg{width:110px;height:110px}.donut .dn{fill:#fff;font-size:17px;font-weight:900;font-family:inherit}.donut .dl{fill:#8b95a7;font-size:8.5px;font-weight:700;font-family:inherit}
+.legend div{display:grid;grid-template-columns:10px 1fr auto 38px;gap:7px;align-items:center;font-size:12px;padding:2px 0}
+.legend i{width:10px;height:10px;display:block}.legend b{text-align:right}.legend small{color:var(--muted);text-align:right}
+.bests{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.bests div{background:#0f1319;border:1px solid var(--line);border-radius:4px;padding:10px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}
+.bests .ico{width:18px;height:18px;color:#ffcf5c}.bests span{font-size:10.5px;color:var(--muted);font-weight:700}.bests b{font-size:16px;font-weight:900}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.acts div{border-left:2px solid rgba(255,255,255,.1);padding:4px 10px}.acts b{display:block;font-size:16px;font-weight:900}.acts span{font-size:11px;color:var(--muted);font-weight:700}
+.wt{display:grid;grid-template-columns:1fr 44px 90px 38px;gap:8px;align-items:center;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--line)}
+.wt .ico{width:14px;height:14px;color:#c9b3ff;margin-right:4px;vertical-align:-2px}.wt span{color:var(--muted);text-align:right}
+.wt div{height:6px;background:rgba(255,255,255,.07)}.wt i{display:block;height:100%;background:#ffcf5c}.wt em{font-style:normal;font-weight:800;text-align:right}
+.hist .pl{display:inline-block;width:7px;height:7px;margin-right:6px}.hist .ico{width:14px;height:14px;color:#ffcf5c;vertical-align:-2px}.hist small{color:#c9b3ff}
+.sbox h4 .lg{display:inline-block;width:8px;height:8px;margin:0 3px 0 8px}
+@media (max-width:760px){.shero{grid-template-columns:1fr 1fr}.shero .sgrid{grid-column:1/3}.bests{grid-template-columns:repeat(3,1fr)}.srow3,.srow{grid-template-columns:1fr}}
+
+/* v6.7.1-a 인터랙티브 리플레이 */
+.recbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.recbtns .btn{margin-top:0!important;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;font-size:13.5px}
+.recbtns .btn .ico{width:15px;height:15px}
+.resrp{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap}.resrp .btn{flex:1 1 150px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;padding:10px 12px}.resrp .btn .ico{width:15px;height:15px}
+#replays{align-items:flex-start;overflow:hidden}
+#replays>.stcard{margin:max(16px,4vh) auto 0;max-height:calc(100vh - max(16px,4vh) - 24px);display:flex;flex-direction:column}
+.rpheadacts{display:flex;gap:8px;align-items:center}
+.rpheadacts .btn{display:inline-flex;align-items:center;gap:6px}.rpheadacts .btn .ico{width:15px;height:15px}
+.rprow{display:grid;grid-template-columns:72px 1fr auto;gap:12px;align-items:center;padding:11px 13px;border-radius:var(--r);background:#11151c;border:1px solid var(--line);margin-bottom:8px}
+.rprow.win{border-color:rgba(242,182,50,.45);background:rgba(242,182,50,.06)}
+.rprk{display:flex;align-items:baseline;justify-content:center;gap:3px}.rprk .rk{width:auto;min-width:28px;padding:0 6px;height:24px;font-size:13px}.rprk span{font-size:12px;color:var(--muted);font-weight:700}
+.rpinfo{min-width:0}.rptop{font-size:14px;font-weight:700;color:#e6e9ee}.rptop b{color:#fff;font-weight:900}.rptop .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#9fb2c8}
+.rpsub{margin-top:5px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}.rpsub small{color:var(--muted);font-size:11.5px;margin-left:4px}
+.rpacts{display:flex;gap:6px;align-items:center}.rpplay{display:inline-flex;align-items:center;gap:5px}.rpplay .ico{width:14px;height:14px}.rpdel:hover{color:var(--red);border-color:rgba(229,72,77,.5)}
+.rplibfoot{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rpnote{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:10px;border-radius:var(--r);background:#121720;border:1px solid var(--line2);border-left:3px solid var(--gold);font-size:12px;line-height:1.45;color:#cfd6e2}
+.rpnote[hidden]{display:none}
+.rpnote button{background:none;border:0;color:var(--muted);font-size:16px;line-height:1;padding:0 4px;cursor:pointer;flex:none}
+.rpnote button:hover{color:#fff}
+#replays>.stcard.rpdrop{border-color:var(--gold);outline:2px dashed var(--gold);outline-offset:-6px}
+#rpClearAllBtn.armed{background:var(--red);border-color:var(--red);color:#fff}
+#rpClearWarn{font-size:12px;color:#ff8d8d;font-weight:700}
+[data-tip]{position:relative}
+[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 7px);padding:4px 8px;border-radius:3px;background:#0e1218;border:1px solid var(--line2);color:#e6e9ee;font-size:11.5px;font-weight:700;line-height:1.2;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .08s;z-index:40}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1}
+#rpTopBar [data-tip]::after,#spectateBar [data-tip]::after,#replays [data-tip]::after,#rpUnhideBtn[data-tip]::after{bottom:auto;top:calc(100% + 7px)}
+#rpMenuBtn::after,#rpMuteBtn::after,#rpUnhideBtn::after{left:auto;right:0;transform:none}
+.rpempty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:42px 20px;text-align:center;color:var(--muted);border:1px dashed var(--line2);border-radius:var(--r)}
+.rpempty .ico{width:34px;height:34px;color:var(--gold);opacity:.8}.rpempty b{font-size:16px;color:#fff}.rpempty span{font-size:13px;max-width:460px;line-height:1.5}
+
+#replayHud{position:fixed;inset:0;pointer-events:none;z-index:9;display:none}
+#replayHud.show{display:block}
+#replayHud.hud-hidden #rpTopBar,#replayHud.hud-hidden #rpDock,#replayHud.hud-hidden #rpRoster{display:none!important}
+#rpUnhideBtn{position:fixed;top:12px;right:14px;z-index:10;pointer-events:auto;opacity:.72}#rpUnhideBtn:hover{opacity:1}
+#rpTopBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:4px;max-width:calc(100vw - 24px);flex-wrap:nowrap;white-space:nowrap;justify-content:center}
+.rpbadge{font-size:11px;font-weight:900;letter-spacing:.08em;padding:3px 7px;border-radius:2px;background:var(--gold);color:#16110a}
+.rpmeta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace}
+.rpic{display:inline-flex;color:var(--gold)}.rpic.mut{color:#c9b3ff}.rpic .ico{width:14px;height:14px}
+#rpCamSeg{width:auto}#rpCamSeg button{padding:6px 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}#rpCamSeg button .ico{width:14px;height:14px}
+.rptarget{display:flex;align-items:center;gap:4px}.rptarget.dimmed{opacity:.5}
+.rpwho{min-width:130px;max-width:190px;text-align:center;font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.rptools{display:flex;align-items:center;gap:4px}
+.rptools .iconbtn{width:30px;height:30px}.rptools .iconbtn.on{color:var(--gold);border-color:var(--gold);background:#262d38}
+
+#rpRoster{position:fixed;left:12px;top:64px;bottom:102px;width:258px;pointer-events:auto;display:none;flex-direction:column;padding:10px;border-radius:4px}
+#rpRoster.show{display:flex}
+.rprhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.rprhead b{font-size:12.5px;letter-spacing:.05em;color:#fff}
+.rprlist{flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+.rprlist::-webkit-scrollbar{width:6px}.rprlist::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px}
+.rprow2{display:grid;grid-template-columns:8px 1fr auto auto 36px;gap:6px;align-items:center;padding:5px 7px;border-radius:2px;background:rgba(255,255,255,.03);border:1px solid transparent;color:var(--text);font-size:12px;text-align:left}
+.rprow2:hover{background:rgba(255,255,255,.08)}.rprow2.on{border-color:var(--accent);background:rgba(76,179,224,.12)}.rprow2.me .rpn{color:var(--gold);font-weight:900}
+.rprow2.dead{opacity:.52}.rpd{width:7px;height:7px;border-radius:50%}.rpn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.rpw{font-size:10.5px;color:var(--muted);max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rpk{font-weight:900;color:var(--gold);font-size:11px}
+.rphp{height:4px;background:rgba(255,255,255,.1);border-radius:1px;overflow:hidden}.rphp i{display:block;height:100%;background:var(--green)}
+
+#rpDock{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);width:min(760px,calc(100vw - 560px));min-width:min(520px,calc(100vw - 24px));pointer-events:auto;padding:10px 14px 10px;border-radius:4px}
+#rpTrack{position:relative;height:18px;display:flex;align-items:center;cursor:pointer;margin-bottom:8px}
+#rpTrackBg{position:relative;width:100%;height:6px;background:rgba(255,255,255,.12);border-radius:2px}
+#rpFill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--gold);border-radius:2px}
+#rpMarkers{position:absolute;inset:0;pointer-events:none}
+.rpmk{position:absolute;top:-3px;width:3px;height:12px;margin-left:-1.5px;border-radius:1px;background:#cfd6e2;opacity:.85}
+.rpmk.mykill{background:var(--gold);height:14px;top:-4px;opacity:1;z-index:2}
+.rpmk.death{background:var(--red);width:4px;height:16px;top:-5px;opacity:1;z-index:3}
+.rpmk.major{background:#c9b3ff;opacity:.9}
+#rpHandle{position:absolute;top:50%;left:0;width:13px;height:13px;margin-left:-6.5px;transform:translateY(-50%);background:#fff;border:2px solid var(--gold);border-radius:2px;pointer-events:none}
+#rpTip{position:absolute;bottom:22px;transform:translateX(-50%);padding:4px 8px;border-radius:2px;background:#0e1218;border:1px solid var(--line2);font-size:11.5px;font-weight:700;color:#fff;white-space:nowrap;pointer-events:none;display:none}
+#rpTip.show{display:block}
+.rpctl{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rpleft{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+#rpTime{font-size:13px;font-weight:800;color:#fff}
+.rppill{padding:2px 7px;border-radius:2px;background:rgba(255,255,255,.07);border:1px solid var(--line);font-size:11.5px;font-weight:700;color:#cfd6e2}
+.rpcenter{display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:center}
+.rpcenter .btn.sm{padding:6px 9px;font-size:12px}
+#rpPlayBtn{width:38px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+#rpPlayBtn .ico{width:16px;height:16px}
+.rpright{display:flex;align-items:center;gap:8px}
+#rpSpeedSeg button{padding:5px 7px;font-size:11.5px;font-variant-numeric:tabular-nums}
+#rpMenu .pcard{width:min(480px,94vw)}
+#rpSummary{grid-template-columns:repeat(3,1fr);margin-bottom:14px}
+@media (max-width:1120px){#rpDock{width:min(760px,calc(100vw - 24px))}}
+@media (max-height:800px){
+  #spectateBar{top:64px;padding:6px 8px;gap:6px}
+  #rpTopBar{top:8px;padding:5px 8px;gap:8px}
+  #rpDock{width:min(740px,calc(100vw - 490px));padding:8px 12px}
+}
+@media (max-width:760px){.rpctl{justify-content:center}#rpRoster{width:210px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="loading"><div class="spin"></div>Loading…</div>
+<div id="busy"><div class="spin"></div><span id="busyMsg">…</span></div>
+
+<div id="menu" class="screen show dim">
+  <div class="menuwrap">
+    <header class="brand">
+      <div class="logo" aria-label="HTMLsurviv">
+        <span class="word code"><span class="lg">&lt;</span><span id="logoH">html</span><span class="lg">&gt;</span><span id="logoS">surviv</span><span class="lg">&lt;/&gt;</span></span>
+      </div>
+      <span class="ver" id="verTag">v4.1.0</span>
+    </header>
+    <div class="mgrid">
+      <section class="mcard card mplay">
+        <div class="field">
+          <h3 data-en="NICKNAME">닉네임</h3>
+          <input type="text" id="nameInput" maxlength="12" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="playgrid">
+          <button class="btn play pc" id="playClassic"><i class="pi" id="icClassic"></i><span class="pt"><b data-en="Classic">클래식</b><small data-en="Standard battle royale">기본 배틀로얄</small></span><kbd>Enter</kbd></button>
+          <button class="btn play pm" id="playMutation"><i class="pi" id="icMutation"></i><span class="pt"><b data-en="Mutation">뮤테이션</b><small data-en="2 random mutators">무작위 규칙 2개</small></span></button>
+          <button class="btn ghost more" id="playBtn"><i class="pi" id="icModes"></i><span data-en="More modes &amp; settings">다른 모드 · 세부 설정</span></button>
+        </div>
+        <div class="sect">
+          <h3 data-en="SETTINGS">설정</h3>
+          <div class="srow2"><label data-en="Difficulty" title="봇 실력과 아이템 양 · Bot skill and loot">난이도</label>
+            <div class="seg sm" id="diffSeg"><button data-v="easy" data-en="Easy">쉬움</button><button data-v="normal" data-en="Normal">보통</button><button data-v="hard" data-en="Hard">어려움</button></div>
+          </div>
+          <div class="srow2"><label for="volRange" data-en="Sound">사운드</label>
+            <div class="volrow"><button class="mutebtn" id="muteBtn" type="button"></button><input type="range" id="volRange" min="0" max="100" step="1"><span class="val" id="volVal">70</span></div>
+          </div>
+          <div class="srow2"><label data-en="Graphics">그래픽</label><div class="seg sm" id="gfxSeg"></div></div>
+        </div>
+      </section>
+      <section class="mcard card minfo">
+        <div class="tabs"><button id="tabHow" data-en="How to play">게임 방법</button><button id="tabKeys" data-en="Controls">조작법</button><button id="tabNew" data-en="Updates">업데이트</button></div>
+        <div class="tabpane" id="paneHow"><div id="howList"></div></div>
+        <div class="tabpane" id="paneKeys"><div id="ctlMenu"></div></div>
+        <div class="tabpane" id="paneNew"><div class="feat" id="featList"></div></div>
+      </section>
+      <section class="mcard card mrec">
+        <h3 data-en="MY RECORDS">내 기록</h3>
+        <div class="rec">
+          <div><div class="n" id="recWins">0</div><div class="l" data-en="Wins">우승</div></div>
+          <div><div class="n" id="recGames">0</div><div class="l" data-en="Games">플레이</div></div>
+          <div><div class="n" id="recKills">0</div><div class="l" data-en="Total kills">총 처치</div></div>
+          <div><div class="n" id="recKd">0</div><div class="l">K/D</div></div>
+          <div><div class="n" id="recAvg">—</div><div class="l" data-en="Avg rank">평균 순위</div></div>
+          <div><div class="n" id="recBest">0</div><div class="l" data-en="Best kills">최다 처치</div></div>
+        </div>
+        <div class="sparkh" data-en="Recent ranks">최근 순위</div>
+        <div class="spark" id="recSpark"></div>
+        <div class="recbtns">
+          <button class="btn" id="statsBtn" data-en="Detailed stats">상세 통계</button>
+          <button class="btn" id="replayBtn"><i class="ico" id="icReplayBtn"></i><span data-en="Replays">리플레이</span></button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="langseg"><button id="langKo">한국어</button><button id="langEn">English</button></div>
+<button class="exportbtn" id="exportBtn" type="button"><i class="pi" id="icExport"></i><span data-en="Save game file">게임 파일 저장</span></button>
+
+<div id="stats" class="screen dim">
+  <div class="scard card stcard">
+    <div class="sthead"><h2 data-en="My Stats">내 통계</h2><button class="btn sm" id="statsBack" data-en="Back <kbd>ESC</kbd>">뒤로 <kbd>ESC</kbd></button></div>
+    <div class="stscroll">
+    <div id="statsBody"></div>
+    <div class="resetbox"><button class="btn" id="statsReset" data-en="Reset stats">통계 초기화</button><div id="resetWarn"></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="setup" class="screen dim">
+  <div class="scard card setcard">
+    <div class="sthead"><h2 data-en="Choose a mode">모드 선택</h2><button class="btn sm" id="setupBack" data-en="Back <kbd>ESC</kbd>">뒤로 <kbd>ESC</kbd></button></div>
+    <div class="modes" id="modeGrid"></div>
+    <div class="setscroll">
+    <div class="modebody" id="modeBody">
+      <div class="mpane" id="mp_classic"><p class="mdesc" id="classicDesc"></p></div>
+      <div class="mpane" id="mp_mutation"><p class="mdesc" data-en="Two random mutators shake up every match. Reroll until you like them.">매 판 무작위 뮤테이터 2개가 적용돼요. 마음에 들 때까지 다시 뽑을 수 있어요.</p><div class="rollrow"><div id="rollChips"></div><button class="btn sm" id="rollBtn" data-en="Reroll">다시 뽑기</button></div></div>
+      <div class="mpane" id="mp_custom">
+        <div class="mhead"><h3><span data-en="MUTATORS">뮤테이터</span> <span id="mutCount" class="cnt"></span></h3>
+          <div class="mutbar"><button class="btn sm" id="mutRandom" data-en="Random 2">랜덤 2개</button><button class="btn sm" id="mutAll"></button></div></div>
+        <div class="muts" id="mutGrid"></div>
+      </div>
+      <div class="mpane" id="mp_training"><p class="mdesc" data-en="A purpose-built base with a shooting range, throwing range, minefield, driving course, close-quarters house and a sparring arena. Every weapon and item is on the racks, supplies never run out, and you respawn instantly. Nothing here counts toward your stats.">사격장, 투척 훈련장, 지뢰밭, 주행 코스, 실내 전투 건물, 대전장을 갖춘 전용 기지예요. 모든 무기와 아이템이 진열돼 있고, 보급은 무한이며 쓰러져도 바로 부활합니다. 여기서 한 플레이는 통계에 남지 않아요.</p></div>
+      <div class="mpane" id="mp_daily"><p class="mdesc" data-en="Everyone gets the same island and mutators today. Compare results with friends!">오늘은 모두가 같은 섬, 같은 뮤테이터로 플레이해요. 친구와 결과를 비교해 보세요!</p><div class="rollrow"><b class="dcode" id="dailyCode"></b><div id="dailyChips"></div></div></div>
+    </div>
+    <div class="field">
+      <div class="row"><label for="botRange" data-en="Players">참가 인원</label><span class="val" id="botVal">40</span></div>
+      <input type="range" id="botRange" min="10" max="60" step="1">
+    </div>
+    <div class="field" id="diffField">
+      <h3 id="diffTitle" data-en="DIFFICULTY">난이도</h3>
+      <div class="seg" id="diffSeg2"><button data-v="easy" data-en="Easy">쉬움</button><button data-v="normal" data-en="Normal">보통</button><button data-v="hard" data-en="Hard">어려움</button></div>
+      <div class="shint" id="diffHint"></div>
+    </div>
+    <div class="field" id="lootField">
+      <h3 data-en="ITEMS">아이템</h3>
+      <div class="seg" id="lootSeg"><button data-v="scarce" data-en="Scarce">부족</button><button data-v="normal" data-en="Normal">보통</button><button data-v="rich" data-en="Rich">풍부</button><button data-v="lavish" data-en="Lavish">아주 풍부</button></div>
+    </div>
+    <div class="field" id="terrField">
+      <h3 data-en="TERRAIN">지형</h3>
+      <div class="seg wrap"><button id="terr_auto"></button><button id="terr_normal"></button><button id="terr_twin"></button><button id="terr_lake"></button><button id="terr_volcano"></button><button id="terr_archi"></button></div>
+    </div>
+    <details class="adv" id="seedBox">
+      <summary data-en="Enter a map code (play a friend's island)">맵 코드 입력 (친구의 섬에서 하기)</summary>
+      <div class="seedrow">
+        <input type="text" id="seedInput" maxlength="20" spellcheck="false" autocomplete="off" placeholder="예: K7Q2X9-V" data-ph-en="e.g. K7Q2X9-V">
+        <button class="btn sm" id="seedRand" data-en="Random">무작위</button>
+        <button class="btn sm" id="seedClear" data-en="Clear">지우기</button>
+      </div>
+      <div class="shint" id="seedHint"></div>
+    </details>
+    <label class="chk cheatrow" id="cheatRow" hidden><input type="checkbox" id="cheatChk"> <span data-en="Cheat mode — open the panel with the <b>`</b> key in game (not recorded)">치트 모드 — 게임 중 <b>`</b> 키로 패널 열기 (기록에 남지 않음)</span></label>
+    </div>
+    <div class="sumline" id="setupSummary"></div>
+    <div class="btns">
+      <button class="btn primary big" id="setupGo" data-en="Deploy <kbd>Enter</kbd>">출격 <kbd>Enter</kbd></button>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="screen dim">
+  <div class="rcard card">
+    <div class="title" id="resTitle"></div>
+    <div class="sub" id="resSub"></div>
+    <div id="resNew"></div>
+    <div class="stats">
+      <div><div class="n" id="stKills">0</div><div class="l" data-en="Kills">처치</div></div>
+      <div><div class="n" id="stDmg">0</div><div class="l" data-en="Damage dealt">가한 피해</div></div>
+      <div><div class="n" id="stTaken">0</div><div class="l" data-en="Damage taken">받은 피해</div></div>
+      <div><div class="n" id="stTime">0:00</div><div class="l" data-en="Survived">생존 시간</div></div>
+      <div><div class="n" id="stAcc">0%</div><div class="l" data-en="Accuracy">명중률</div></div>
+      <div><div class="n" id="stHeal">0</div><div class="l" data-en="Healed">회복량</div></div>
+    </div>
+    <div class="codebox"><span data-en="Map code">맵 코드</span> <b id="resCode"></b> <button class="iconbtn" id="copyBtn" type="button"></button></div>
+    <div class="btns">
+      <button class="btn primary" id="againBtn" data-en="New map">새 맵으로</button>
+      <button class="btn" id="sameBtn" data-en="Play again">다시 플레이</button>
+      <button class="btn" id="specBtn" data-en="Spectate">관전하기</button>
+      <button class="btn" id="homeBtn" data-en="Main menu">메인 메뉴</button>
+    </div>
+    <div class="resrp" id="resRpRow" hidden>
+      <button class="btn" id="resDeathClipBtn"><i class="ico" id="icResDeathClip"></i><span data-en="Last 15s (Killcam)">사망 직전 15초 보기</span></button>
+      <button class="btn" id="resReplayBtn"><i class="ico" id="icResReplay"></i><span data-en="Watch replay">리플레이 보기</span></button>
+      <button class="btn" id="resExportReplayBtn"><i class="ico" id="icResExportRp"></i><span data-en="Export replay HTML">리플레이 HTML 저장</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="screen dim">
+  <div class="pwrap">
+    <div class="pcard card">
+      <h2 data-en="Paused">일시정지</h2>
+      <div class="ginfo">
+        <div id="pAliveBox"><div class="n" id="pAlive">0</div><div class="l" data-en="Alive">생존자</div></div>
+        <div id="pKillsBox"><div class="n" id="pKills" style="color:var(--gold)">0</div><div class="l" data-en="My kills">내 처치</div></div>
+        <div><div class="n" id="pTime">0:00</div><div class="l" data-en="Time">경과 시간</div></div>
+      </div>
+      <div class="codebox"><span data-en="Map">맵</span> <b id="pCode"></b> <button class="iconbtn" id="pCopy" type="button"></button></div>
+      <div id="pMuts" style="text-align:center;margin:-8px 0 14px"></div>
+      <div class="field">
+        <div class="row"><label for="volRange2" data-en="Sound">사운드</label><span class="val" id="volVal2">70</span></div>
+        <div class="volrow"><button class="mutebtn" id="muteBtn2" type="button"></button><input type="range" id="volRange2" min="0" max="100" step="1"></div>
+      </div>
+      <div class="field">
+        <div class="row"><label data-en="Graphics">그래픽</label><span class="gnote" id="gfxAutoNote"></span></div>
+        <div class="seg sm" id="gfxSeg2" style="margin-top:7px"></div>
+      </div>
+      <div class="field row">
+        <label class="chk"><input type="checkbox" id="v3Chk"> <span data-en="2.5D view">2.5D 시점</span></label>
+        <label class="chk"><input type="checkbox" id="miniLbChk"> <span data-en="Mini leaderboard">미니 순위표</span></label>
+        <label class="chk" id="autoLootWrap"><input type="checkbox" id="autoLootChk"> <span data-en="Auto loot">자동 줍기</span></label>
+      </div>
+      <div class="field row cheatrow" id="cheatPause" hidden>
+        <label class="chk"><input type="checkbox" id="cheatChk2"> <span data-en="Cheat mode">치트 모드</span></label>
+        <button class="iconbtn cheatkey" id="cheatOpen" type="button">~</button>
+      </div>
+      <button class="btn primary" id="resumeBtn" data-en="Resume <kbd>ESC</kbd>">계속하기 <kbd>ESC</kbd></button>
+      <button class="btn" id="pResultsBtn" data-en="Results" hidden>결과 보기</button>
+      <button class="btn" id="restartBtn" data-en="New game">새 게임</button>
+      <button class="btn" id="quitBtn" data-en="Main menu">메인 메뉴</button>
+    </div>
+    <div class="pcard card wide">
+      <h2 style="font-size:20px;text-align:left;margin-bottom:14px" data-en="Controls">조작법</h2>
+      <div class="ctlp" id="ctlPause"></div>
+      <div class="hint" data-en="The game is frozen while paused · <b>ESC</b> to resume">일시정지 중에는 게임 시간이 멈춥니다 · <b>ESC</b>로 복귀</div>
+    </div>
+  </div>
+</div>
+
+<div id="cheatPanel"></div>
+<div id="playTime"><span id="playTimeTxt"></span><button id="playTimeX" type="button" aria-label="닫기">&times;</button></div>
+<div id="spectateBar" class="card">
+  <button class="iconbtn" id="specPrev" type="button"></button>
+  <span class="who"><small class="lbl" id="specLbl">관전 중</small><span id="specWho"></span><small data-en="LMB pick · -/= · 1-6 · SHIFT speed">LMB로 대상 선택 · -/= · 1~6 · SHIFT 배속</small></span>
+  <button class="iconbtn" id="specNext" type="button"></button>
+  <div class="seg sm" id="specSpeedSeg"></div>
+  <button class="btn sm" id="specExit" data-en="Results">결과 보기</button>
+</div>
+
+<div id="replays" class="screen dim">
+  <div class="scard card stcard">
+    <div class="sthead">
+      <h2 data-en="Replay Library">리플레이 보관함</h2>
+      <div class="rpheadacts">
+        <button class="btn sm" id="rpImportBtn" type="button"><i class="ico" id="rpImportIc"></i><span data-en="Import file (.html / .json)">파일 불러오기 (.html / .json)</span></button>
+        <input type="file" id="rpFileInput" accept=".html,.htm,.json" multiple hidden>
+        <button class="btn sm" id="rpLibBack" type="button" data-en="Back <kbd>ESC</kbd>">뒤로 <kbd>ESC</kbd></button>
+      </div>
+    </div>
+    <div class="stscroll">
+      <div class="rpnote" id="rpStorageNote"><span id="rpStorageTxt"></span><button id="rpStorageClose" type="button" aria-label="Close">&times;</button></div>
+      <div id="rpList"></div>
+      <div class="rplibfoot" id="rpClearBox" hidden><button class="btn sm" id="rpClearAllBtn" type="button" data-en="Delete all replays">리플레이 전체 삭제</button><div id="rpClearWarn"></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="replayHud">
+  <button class="btn sm" id="rpUnhideBtn" type="button" hidden data-en="Show HUD (H)">HUD 표시 (H)</button>
+  <div id="rpTopBar" class="card">
+    <span class="rpbadge">REPLAY</span>
+    <span class="rpmeta"><b id="rpCode"></b></span>
+    <div class="seg sm" id="rpCamSeg">
+      <button type="button" id="rpCam_follow"><i class="ico" id="rpCamIc_follow"></i><span data-en="Follow">추적</span></button>
+      <button type="button" id="rpCam_free"><i class="ico" id="rpCamIc_free"></i><span data-en="Free">자유</span></button>
+      <button type="button" id="rpCam_auto"><i class="ico" id="rpCamIc_auto"></i><span data-en="Auto">자동</span></button>
+    </div>
+    <div class="rptarget" id="rpTargetBox">
+      <button class="iconbtn" id="rpPrevTarget" type="button"></button>
+      <span class="rpwho" id="rpTargetName">—</span>
+      <button class="iconbtn" id="rpNextTarget" type="button"></button>
+    </div>
+    <div class="rptools">
+      <button class="iconbtn" id="rpViewBtn" type="button"></button>
+      <button class="iconbtn" id="rpXrayBtn" type="button"></button>
+      <button class="iconbtn" id="rpMapBtn" type="button"></button>
+      <button class="iconbtn" id="rpRosterBtn" type="button"></button>
+      <button class="iconbtn" id="rpHideBtn" type="button"></button>
+      <button class="iconbtn" id="rpExportBtn" type="button"></button>
+      <button class="iconbtn" id="rpMenuBtn" type="button"></button>
+    </div>
+  </div>
+
+  <div id="rpRoster" class="card">
+    <div class="rprhead"><b data-en="PLAYERS">참가자</b><button class="iconbtn" id="rpRosterClose" type="button">&times;</button></div>
+    <div class="rprlist" id="rpRosterList"></div>
+  </div>
+
+  <div id="rpDock" class="card">
+    <div id="rpTrack">
+      <div id="rpTrackBg"><div id="rpFill"></div><div id="rpMarkers"></div><div id="rpHandle"></div></div>
+      <div id="rpTip"></div>
+    </div>
+    <div class="rpctl">
+      <div class="rpleft">
+        <span id="rpTime">0:00 / 0:00</span>
+        <span class="rppill" id="rpAlive">0 / 0</span>
+      </div>
+      <div class="rpcenter">
+        <button class="iconbtn" id="rpEvPrev" type="button"></button>
+        <button class="iconbtn" id="rpBack10" type="button"></button>
+        <button class="btn primary" id="rpPlayBtn" type="button"></button>
+        <button class="iconbtn" id="rpFwd10" type="button"></button>
+        <button class="iconbtn" id="rpEvNext" type="button"></button>
+        <button class="btn sm" id="rpJumpKill" type="button" data-en="My kill">내 킬</button>
+        <button class="btn sm" id="rpJumpDeath" type="button" data-en="My death">내 사망</button>
+        <button class="btn sm" id="rpJumpEnd" type="button" data-en="Final">최종전</button>
+      </div>
+      <div class="rpright">
+        <div class="seg sm" id="rpSpeedSeg"></div>
+        <button class="mutebtn" id="rpMuteBtn" type="button"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="rpMenu" class="screen dim">
+  <div class="pcard card">
+    <h2 data-en="Replay Menu">리플레이 메뉴</h2>
+    <div class="ginfo" id="rpSummary"></div>
+    <div class="field">
+      <div class="row"><label for="rpVolRange" data-en="Sound">사운드</label><span class="val" id="rpVolVal">70</span></div>
+      <div class="volrow"><button class="mutebtn" id="rpMuteBtn2" type="button"></button><input type="range" id="rpVolRange" min="0" max="100" step="1"></div>
+    </div>
+    <div class="field">
+      <div class="row"><label data-en="Graphics">그래픽</label></div>
+      <div class="seg sm" id="rpGfxSeg" style="margin-top:7px"></div>
+    </div>
+    <div class="field row">
+      <label class="chk"><input type="checkbox" id="rpV3Chk"> <span data-en="2.5D view (V)">2.5D 시점 (V)</span></label>
+      <label class="chk"><input type="checkbox" id="rpXrayChk"> <span data-en="Tactical overlay (X)">전술 오버레이 (X)</span></label>
+      <div class="seg sm" style="width:120px"><button type="button" id="rpLangKo">한국어</button><button type="button" id="rpLangEn">EN</button></div>
+    </div>
+    <button class="btn primary" id="rpResumeBtn" type="button" data-en="Continue <kbd>ESC</kbd>">계속 보기 <kbd>ESC</kbd></button>
+    <button class="btn" id="rpRestartBtn" type="button" data-en="Restart replay">처음부터 다시 보기</button>
+    <button class="btn" id="rpMenuExportBtn" type="button" data-en="Export replay HTML">리플레이 HTML 내보내기</button>
+    <button class="btn" id="rpBackResultBtn" type="button" data-en="Back to results">결과 화면으로</button>
+    <button class="btn" id="rpOpenLibBtn" type="button" data-en="Replay library">리플레이 보관함</button>
+    <button class="btn" id="rpQuitMenuBtn" type="button" data-en="Main menu">메인 메뉴</button>
+    <div class="hint" data-en="Space Play/Pause · ←→ ±5s · ,. Step · -/= 1-6 Speed · [] Events · V 2D/2.5D · C Camera · X Overlay · M Map">Space 재생/일시정지 · ←→ ±5초 · ,. 프레임 · -/= 1~6 배속 · [] 이벤트 · V 2D/2.5D · C 시점 · X 오버레이 · M 지도</div>
+  </div>
+</div>
+
+<script id="htmlsurviv-replay" type="application/json"></script>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

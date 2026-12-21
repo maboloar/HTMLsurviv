@@ -1,0 +1,1 @@
+{"command": "/opt/homebrew/bin/node", "args": ["/Users/ndtool/.npm/_npx/af752b90495482d7/node_modules/.bin/rea", "mcp"], "env": {"GHIDRA_INSTALL_DIR": "/opt/homebrew/opt/ghidra/libexec", "JAVA_HOME": "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home"}}

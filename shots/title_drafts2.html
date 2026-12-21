@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>HTMLsurviv 제목 초안 2</title>
+<style>
+body{margin:0;background:#14171c;color:#e6e9ee;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px}
+h2{font-size:14px;color:#8b95a7;margin:26px 0 12px;font-weight:800}h2:first-child{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:#1b1f26;border:1px solid #2a303a;border-radius:4px;height:130px;display:flex;align-items:center;justify-content:center;position:relative}
+.n{position:absolute;left:8px;top:6px;font-size:11px;color:#6b7585;font-weight:700}
+.y{color:#ffcf5c}.g{color:#6b7585}.mono{font-family:ui-monospace,Menlo,monospace}
+.t{font-size:34px;font-weight:900;display:flex;align-items:center;white-space:nowrap}
+.pad{padding:1px 8px;border-radius:3px}
+</style></head><body>
+
+<h2>4번 기반 · 노랑 판 + 글자</h2>
+<div class="grid">
+ <div class="card"><span class="n">4-1 기본</span><div class="t"><span class="pad" style="background:#ffcf5c;color:#14171c">HTML</span><span class="pad">surviv</span></div></div>
+ <div class="card"><span class="n">4-2 판 반대쪽</span><div class="t"><span class="pad">HTML</span><span class="pad" style="background:#ffcf5c;color:#14171c">surviv</span></div></div>
+ <div class="card"><span class="n">4-3 테두리 판</span><div class="t"><span class="pad" style="border:2px solid #ffcf5c;color:#ffcf5c">HTML</span><span class="pad">surviv</span></div></div>
+ <div class="card"><span class="n">4-4 대문자</span><div class="t" style="letter-spacing:2px"><span class="pad" style="background:#ffcf5c;color:#14171c">HTML</span><span class="pad">SURVIV</span></div></div>
+ <div class="card"><span class="n">4-5 작은 판</span><div class="t"><span class="pad" style="background:#ffcf5c;color:#14171c;font-size:18px;margin-right:4px">HTML</span>surviv</div></div>
+ <div class="card"><span class="n">4-6 흰 판</span><div class="t"><span class="pad" style="background:#e6e9ee;color:#14171c">HTML</span><span class="pad y">surviv</span></div></div>
+ <div class="card"><span class="n">4-7 기울인 판</span><div class="t" style="font-style:italic"><span class="pad" style="background:#ffcf5c;color:#14171c;transform:skewX(-10deg)">HTML</span><span class="pad">surviv</span></div></div>
+ <div class="card"><span class="n">4-8 통판 둘로</span><div class="t"><span class="pad" style="background:#ffcf5c;color:#14171c;border-radius:3px 0 0 3px">HTML</span><span class="pad" style="background:#2a303a;border-radius:0 3px 3px 0">surviv</span></div></div>
+</div>
+
+<h2>6번 기반 · 코드 느낌</h2>
+<div class="grid">
+ <div class="card"><span class="n">6-1 기본</span><div class="t mono" style="font-weight:700"><span class="g">&lt;</span><span class="y">html</span><span class="g">&gt;</span>surviv</div></div>
+ <div class="card"><span class="n">6-2 닫는 태그</span><div class="t mono" style="font-weight:700">surviv<span class="g">&lt;/</span><span class="y">html</span><span class="g">&gt;</span></div></div>
+ <div class="card"><span class="n">6-3 감싸기</span><div class="t mono" style="font-weight:700;font-size:28px"><span class="g">&lt;</span><span class="y">html</span><span class="g">&gt;</span>surviv<span class="g">&lt;/&gt;</span></div></div>
+ <div class="card"><span class="n">6-4 셀프 닫힘</span><div class="t mono" style="font-weight:700"><span class="g">&lt;</span><span class="y">surviv</span><span class="g"> /&gt;</span></div></div>
+ <div class="card"><span class="n">6-5 커서</span><div class="t mono" style="font-weight:700">htmlsurviv<span class="y">_</span></div></div>
+ <div class="card"><span class="n">6-6 함수</span><div class="t mono" style="font-weight:700"><span class="y">surviv</span><span class="g">()</span></div></div>
+ <div class="card"><span class="n">6-7 굵은 산세리프+괄호</span><div class="t"><span class="g">&lt;</span>HTML<span class="g">&gt;</span><span class="y">surviv</span></div></div>
+ <div class="card"><span class="n">6-8 프롬프트</span><div class="t mono" style="font-weight:700"><span class="y">&gt;</span>&nbsp;htmlsurviv</div></div>
+</div>
+
+<h2>8번 기반 · 굵기 대비</h2>
+<div class="grid">
+ <div class="card"><span class="n">8-1 기본</span><div class="t" style="font-weight:300">HTML<b style="font-weight:900">surviv</b></div></div>
+ <div class="card"><span class="n">8-2 굵은 쪽 노랑</span><div class="t" style="font-weight:300">HTML<b class="y" style="font-weight:900">surviv</b></div></div>
+ <div class="card"><span class="n">8-3 가는 쪽 회색</span><div class="t" style="font-weight:300"><span class="g">HTML</span><b style="font-weight:900">surviv</b></div></div>
+ <div class="card"><span class="n">8-4 대문자</span><div class="t" style="font-weight:300;letter-spacing:2px">HTML<b style="font-weight:900">SURVIV</b></div></div>
+ <div class="card"><span class="n">8-5 반대 굵기</span><div class="t"><b style="font-weight:900">HTML</b><span style="font-weight:300">surviv</span></div></div>
+ <div class="card"><span class="n">8-6 넓은 자간 가는 쪽</span><div class="t"><span style="font-weight:300;letter-spacing:6px;font-size:22px">HTML</span><b style="font-weight:900">surviv</b></div></div>
+ <div class="card"><span class="n">8-7 노랑 점 구분</span><div class="t" style="font-weight:300">HTML<span class="y">.</span><b style="font-weight:900">surviv</b></div></div>
+ <div class="card"><span class="n">8-8 밑줄 강조</span><div class="t" style="font-weight:300">HTML<b style="font-weight:900;border-bottom:3px solid #ffcf5c">surviv</b></div></div>
+</div>
+</body></html>

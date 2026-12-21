@@ -1,0 +1,18 @@
+{
+  "root": true,
+  "env": { "browser": true, "es2022": true },
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "script" },
+  "rules": {
+    "no-undef": "error",
+    "no-unused-vars": ["warn", { "args": "none", "varsIgnorePattern": "^_" }],
+    "no-redeclare": "error",
+    "no-dupe-keys": "error",
+    "no-dupe-args": "error",
+    "no-unreachable": "error",
+    "no-const-assign": "error",
+    "no-func-assign": "error",
+    "no-self-assign": "error",
+    "no-use-before-define": ["error", { "functions": false, "classes": true, "variables": false }],
+    "no-duplicate-case": "error"
+  }
+}
