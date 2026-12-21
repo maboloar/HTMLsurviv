@@ -4,7 +4,7 @@ A 2D/2.5D battle royale in a single HTML file. No install, no internet connectio
 
 ## Play
 
-Download [`htmlsurviv-v7.0.1.html`](releases/htmlsurviv-v7.0.1.html) and open it in a desktop browser. Playable in English and Korean.
+Download the [latest release](https://github.com/maboloar/HTMLsurviv/releases) and open it in a desktop browser. Playable in English and Korean.
 
 ## Features
 
